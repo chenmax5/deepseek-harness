@@ -180,6 +180,7 @@ export class FakeApiClient implements IApiClient {
     listDirectory: (payload: unknown) => this.record('host.listDirectory', payload, this.onListDirectory(payload)),
     createDirectory: (payload: unknown) => this.record('host.createDirectory', payload, this.onCreateDirectory(payload)),
     openPath: (payload: unknown) => this.record('host.openPath', payload, this.onOpenPath(payload)),
+    openTerminal: (payload: unknown) => this.record('host.openTerminal', payload, Promise.resolve(ok({ opened: true }))),
     applyPatch: (payload: unknown) => this.record('host.applyPatch', payload, Promise.resolve(ok({ path: '/f/patched' }))),
     search: (payload: unknown) => this.record('host.search', payload, Promise.resolve(ok({ items: [], truncated: false }))),
     readFile: (payload: unknown) => this.record('host.readFile', payload, Promise.resolve(ok({ path: '/f/a.txt', content: '' }))),

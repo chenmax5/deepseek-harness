@@ -110,7 +110,7 @@ import {
   hasApiRemoteSubagentOwner,
   inspectApiRemoteSession,
 } from '@deepseek-ai/dsh-api-remotes'
-import { canOpenNativePath, openNativePath, openNativeTextFile } from './native-path-opener.ts'
+import { canOpenNativePath, openNativePath, openNativeTerminal, openNativeTextFile } from './native-path-opener.ts'
 
 /** Page size when history is called without maxMessages. */
 const DEFAULT_MAX_MESSAGES = 50
@@ -667,6 +667,8 @@ export interface ApiProxyDefaults {
   cwd: string
   /** Native open-with-default-application; injectable for carrier tests. */
   openPath?: (path: string, signal: AbortSignal) => Promise<void>
+  /** Native visible-terminal opener at a directory; injectable for carrier tests. */
+  openTerminal?: (path: string, signal: AbortSignal) => Promise<void>
   /** Native text-editor handoff; injectable for settings-document tests. */
   openTextFile?: (path: string, signal: AbortSignal) => Promise<void>
   /** Validated DEFLATE level for session-log ZIP entries; defaults to 6. */
@@ -3021,6 +3023,39 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
 
       async openPath(request, signal) {
         return openPath(request, request.payload.path, signal)
+      },
+
+      async openTerminal(request, signal) {
+        // A visible native terminal at the session's project cwd, like an
+        // IDE's "open in external terminal". The session id resolves host-side
+        // so no path crosses the wire; the opener is the shell-free native
+        // runner family, spawning a VISIBLE console (the window is the point).
+        const session = ctx.sessions.get(request.payload.sessionId)
+        if (session === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `session "${request.payload.sessionId}" not found (not attached)`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        if (session.header.cwd === undefined) {
+          return err(request, {
+            code: 'internal',
+            message: `session "${request.payload.sessionId}" has no project cwd`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          const open = defaults.openTerminal ?? openNativeTerminal
+          await open(session.header.cwd, signal)
+          return ok(request, { opened: true })
+        } catch (error) {
+          return err(request, {
+            code: 'internal',
+            message: `native terminal open failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
       },
 
       async applyPatch(request, signal) {

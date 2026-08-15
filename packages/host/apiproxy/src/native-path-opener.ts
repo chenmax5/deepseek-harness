@@ -10,7 +10,11 @@
 
 import { release as osRelease } from 'node:os'
 import { extname } from 'node:path'
-import { runNativeCommand, type NativeCommandRunner } from '@deepseek-ai/dsh-native-command'
+import {
+  runNativeCommand,
+  runNativeVisibleCommand,
+  type NativeCommandRunner,
+} from '@deepseek-ai/dsh-native-command'
 
 /** Testable command boundary; native implementations never invoke a shell. */
 export type PathOpenerRunner = NativeCommandRunner
@@ -23,6 +27,8 @@ export interface PathOpenerInternals {
   /** Environment used for WSL markers and the desktop Linux browser convention. */
   env?: NodeJS.ProcessEnv
   run?: PathOpenerRunner
+  /** Runner for the terminal opener: VISIBLE console (the terminal is the point). */
+  terminalRun?: PathOpenerRunner
 }
 
 /** Documents a browser renders, as opposed to ones an editor merely edits. */
@@ -199,4 +205,80 @@ export function openNativeTextFile(
   internals: PathOpenerInternals = {},
 ): Promise<void> {
   return openNativePathWithIntent(path, signal, 'text-editor', internals)
+}
+
+/**
+ * Whether {@link openNativeTerminal} can plausibly open a visible terminal on
+ * this host, mirroring {@link canOpenNativePath}: macOS and Windows always
+ * can; Linux only when WSL (the Windows desktop takes the path) or a display
+ * server is announced.
+ * @param internals - platform and environment seam for deterministic tests.
+ * @returns true when a visible native terminal can be opened at a path.
+ */
+export function canOpenNativeTerminal(internals: PathOpenerInternals = {}): boolean {
+  return canOpenNativePath(internals)
+}
+
+/**
+ * Open one directory in the operating system's native terminal, like an IDE's
+ * "open in external terminal". Windows prefers Windows Terminal and falls back
+ * to a visible PowerShell at the directory; macOS opens Terminal.app at the
+ * directory; desktop Linux asks x-terminal-emulator (best-effort); WSL
+ * translates the path for the Windows desktop. The spawned console is always
+ * VISIBLE — the terminal window is the entire point.
+ * @param path - absolute directory to open a terminal at.
+ * @param signal - caller/connection lifetime; abort terminates the native command.
+ * @param internals - Platform and runner hooks for deterministic tests.
+ */
+export async function openNativeTerminal(
+  path: string,
+  signal: AbortSignal,
+  internals: PathOpenerInternals = {},
+): Promise<void> {
+  const platform = internals.platform ?? process.platform
+  const run = internals.terminalRun ?? runNativeVisibleCommand
+  const wsl = platform === 'linux' && isWsl(internals)
+
+  if (platform === 'darwin') {
+    await run('open', ['-a', 'Terminal', path], signal)
+    return
+  }
+
+  if (platform === 'win32') {
+    try {
+      // Windows Terminal's `-d` sets the starting directory; the app-execution
+      // alias resolves through CreateProcess like any other PATH name.
+      await run('wt', ['-d', path], signal)
+    } catch (_windowsTerminalMissing) {
+      signal.throwIfAborted()
+      await run('powershell.exe', [
+        '-NoLogo', '-NoProfile', '-NoExit',
+        '-Command', `Set-Location -LiteralPath ${powershellLiteral(path)}`,
+      ], signal)
+    }
+    return
+  }
+
+  if (platform === 'linux') {
+    if (wsl) {
+      const translated = await run('wslpath', ['-w', path], signal)
+      signal.throwIfAborted()
+      const windowsPath = translated.stdout.replace(/[\r\n]+$/, '')
+      if (windowsPath === '') throw new Error('wslpath returned no Windows path')
+      try {
+        await run('wt', ['-d', windowsPath], signal)
+      } catch (_windowsTerminalMissing) {
+        signal.throwIfAborted()
+        await run('powershell.exe', [
+          '-NoLogo', '-NoProfile', '-NoExit',
+          '-Command', `Set-Location -LiteralPath ${powershellLiteral(windowsPath)}`,
+        ], signal)
+      }
+      return
+    }
+    await run('x-terminal-emulator', [`--working-directory=${path}`], signal)
+    return
+  }
+
+  throw new Error(`native terminal opener is unsupported on ${platform}`)
 }

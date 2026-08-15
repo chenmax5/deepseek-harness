@@ -16,6 +16,8 @@ import css from './TerminalPanel.module.css'
 export interface TerminalViewInjected {
   api: TerminalApiFace
   sessionId: SessionId
+  /** Open a visible native terminal at the session's project cwd (host.openTerminal). */
+  openSystemTerminal(): Promise<void>
 }
 
 /** Full panel props: the injected face and the `terminal` locale seat. */
@@ -30,7 +32,7 @@ const POLL_COUNT = 500
  * The terminal panel component.
  * @param props - api face, session id, and the locale seat.
  */
-export function TerminalPanel({ api, sessionId, t }: TerminalPanelProps) {
+export function TerminalPanel({ api, sessionId, t, openSystemTerminal }: TerminalPanelProps) {
   const [terminals, setTerminals] = useState<readonly TerminalSnapshotWire[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -159,6 +161,18 @@ export function TerminalPanel({ api, sessionId, t }: TerminalPanelProps) {
     }
   }, [api, sessionId, activeId, refresh])
 
+  // Open the OS's own terminal at the session project directory — the escape
+  // hatch for everything the line-oriented in-app panel cannot do (full-screen
+  // programs, signals, real history).
+  const openInSystemTerminal = useCallback(async (): Promise<void> => {
+    setError(null)
+    try {
+      await openSystemTerminal()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    }
+  }, [openSystemTerminal])
+
   return (
     <div className={css.panel}>
       <div className={css.toolbar}>
@@ -190,6 +204,13 @@ export function TerminalPanel({ api, sessionId, t }: TerminalPanelProps) {
           onClick={() => { void openTerminal() }}
         >
           {t('panel.open')}
+        </button>
+        <button
+          type="button"
+          className={css.systemButton}
+          onClick={() => { void openInSystemTerminal() }}
+        >
+          {t('panel.system')}
         </button>
       </div>
       {activeId === null

@@ -87,9 +87,10 @@ function fakeApi(): { api: TerminalApiFace; calls: Record<string, ReturnType<typ
   return { api, calls }
 }
 
-const props = (api: TerminalApiFace): TerminalViewInjected & { t: typeof t } => ({
+const props = (api: TerminalApiFace, onSystem: () => Promise<void> = async () => {}): TerminalViewInjected & { t: typeof t } => ({
   api,
   sessionId: 's-1' as SessionId,
+  openSystemTerminal: onSystem,
   t,
 })
 
@@ -147,5 +148,12 @@ describe('TerminalPanel', () => {
         { sessionId: 's-1' as SessionId, terminalId: 'pty-1' },
       )
     })
+  })
+
+  it('opens the OS system terminal at the session project directory', async () => {
+    const onSystem = vi.fn(async () => {})
+    const view = render(<TerminalPanel {...props(fakeApi().api, onSystem)} />)
+    fireEvent.click(view.getByText('系统终端'))
+    await waitFor(() => { expect(onSystem).toHaveBeenCalledTimes(1) })
   })
 })

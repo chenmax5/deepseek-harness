@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-持久 PTY 终端面板（xterm.js），作为会话视图标签：列出会话的终端、打开新终端、经读取轮询渲染活动终端的滚动输出，并把键盘输入经 `terminal.send` 转发（与模型侧终端工具一致，等待操作落定——提示符/静默/超时）。owner 为会话的活体 agent，因此面板终端随会话关闭；默认不挂载模型侧终端工具，面板终端保持 UI 独占。由 desktop profile（[`dsh-desktop-app`](../../bundle/desktop/README.md)）挂载。
+持久 PTY 终端面板（xterm.js），作为会话视图标签：列出会话的终端、打开新终端、经读取轮询渲染活动终端的滚动输出，并把键盘输入经 `terminal.send` 转发（与模型侧终端工具一致，等待操作落定——提示符/静默/超时）。工具栏的「系统终端」按钮经特权方法 `host.openTerminal` 在会话项目 cwd 打开系统自带的可见终端——这是行式面板无法覆盖场景（全屏程序、信号、真实历史）的逃生口。owner 为会话的活体 agent，因此面板终端随会话关闭；默认不挂载模型侧终端工具，面板终端保持 UI 独占。由 desktop profile（[`dsh-desktop-app`](../../bundle/desktop/README.md)）挂载。
 
 ## Model Experience（模型体验）
 

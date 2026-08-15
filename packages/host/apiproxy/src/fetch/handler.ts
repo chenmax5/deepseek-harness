@@ -31,7 +31,8 @@ import {
 } from '../api/sessions.schema.ts'
 import {
   hostApplyPatchRequestSchema, hostCreateDirectoryRequestSchema, hostDescribeRequestSchema,
-  hostFileRequestSchema, hostListDirectoryRequestSchema, hostOpenPathRequestSchema, hostSearchRequestSchema,
+  hostFileRequestSchema, hostListDirectoryRequestSchema, hostOpenPathRequestSchema,
+  hostOpenTerminalRequestSchema, hostSearchRequestSchema,
   hostWriteFileRequestSchema, hostSetStagedWritesRequestSchema,
   hostPickDirectoryRequestSchema,
 } from '../api/host.schema.ts'
@@ -114,6 +115,7 @@ const UNARY_ROUTES: UnaryRoutes = {
   'host.listDirectory': { schema: hostListDirectoryRequestSchema, invoke: (api, r, signal) => api.host.listDirectory(r, signal) },
   'host.createDirectory': { schema: hostCreateDirectoryRequestSchema, invoke: (api, r) => api.host.createDirectory(r) },
   'host.openPath': { schema: hostOpenPathRequestSchema, invoke: (api, r, signal) => api.host.openPath(r, signal) },
+  'host.openTerminal': { schema: hostOpenTerminalRequestSchema, invoke: (api, r, signal) => api.host.openTerminal(r, signal) },
   'host.applyPatch': { schema: hostApplyPatchRequestSchema, invoke: (api, r, signal) => api.host.applyPatch(r, signal) },
   'host.search': { schema: hostSearchRequestSchema, invoke: (api, r, signal) => api.host.search(r, signal) },
   'host.readFile': { schema: hostFileRequestSchema, invoke: (api, r, signal) => api.host.readFile(r, signal) },

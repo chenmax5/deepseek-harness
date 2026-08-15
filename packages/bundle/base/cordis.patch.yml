@@ -248,12 +248,14 @@
 
     - id: terminal-shell
       name: '@deepseek-ai/dsh-terminal-bash'
-      # bash on POSIX speaks the controlled-prompt protocol; the Windows panel
-      # shell is powershell.exe (system32, always present and resolvable by
-      # node-pty) and settles on idle/timeout.
+      # bash on POSIX speaks the controlled-prompt protocol via PS1/PROMPT_COMMAND
+      # (set by the backend); on Windows the panel shell is powershell.exe
+      # (system32, always present and resolvable by node-pty) and the prompt
+      # function emits the same OSC 133;D marker + 'dsh> ' so startup and send
+      # settles stay prompt-accurate instead of waiting on silence/timeout.
       config:
         shellPath: !!js "process.platform === 'win32' ? 'powershell.exe' : '/bin/bash'"
-        shellArgs: !!js "process.platform === 'win32' ? ['-NoLogo', '-NoProfile'] : ['--noprofile', '--norc', '-i']"
+        shellArgs: !!js "process.platform === 'win32' ? ['-NoLogo','-NoProfile','-NoExit','-Command','function prompt { Write-Host -NoNewline ([char]27 + \"]133;D;0\" + [char]7); return \"dsh> \" }'] : ['--noprofile','--norc','-i']"
 
     - id: tool-fs-search
       name: '@deepseek-ai/dsh-tool-fs-search'

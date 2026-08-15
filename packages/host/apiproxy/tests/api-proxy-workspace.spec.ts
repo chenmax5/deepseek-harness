@@ -63,6 +63,7 @@ async function harness(
   picker: DirectoryPickerCapability = { kind: 'native', pick: async () => null },
   extras: {
     openPath?: (path: string, signal: AbortSignal) => Promise<void>
+    openTerminal?: (path: string, signal: AbortSignal) => Promise<void>
     canOpenPath?: () => boolean
   } = {},
 ) {
@@ -106,6 +107,7 @@ async function harness(
     defaultModelSelection: () => ({ provider: 'test', model: 'test-model' }),
     cwd: root,
     ...extras.openPath === undefined ? {} : { openPath: extras.openPath },
+    ...extras.openTerminal === undefined ? {} : { openTerminal: extras.openTerminal },
     ...extras.canOpenPath === undefined ? {} : { canOpenPath: extras.canOpenPath },
   })
   return { api, ctx, storageDomain, root }
@@ -256,6 +258,30 @@ describe('host.openPath', () => {
     const pending = api.host.openPath(request({ path: '/tmp/a.txt' }), abort.signal)
     abort.abort()
     expect((await pending).result).toMatchObject({ ok: false, error: { code: 'cancelled' } })
+  })
+})
+
+describe('host.openTerminal', () => {
+  it('opens a visible native terminal at the session project cwd', async () => {
+    const opened: string[] = []
+    const { api, root } = await harness(undefined, undefined, {
+      openTerminal: async (path) => { opened.push(path) },
+    })
+    const sessionId = 's-pty' as never
+    expectOk(await api.sessions.create(request({ cwd: root, sessionId })))
+    expect((await api.host.openTerminal(request({ sessionId }), new AbortController().signal)).result)
+      .toEqual({ ok: true, value: { opened: true } })
+    expect(opened).toEqual([root])
+  })
+
+  it('refuses a session with no recorded project cwd', async () => {
+    const { api } = await harness(undefined, undefined, {
+      openTerminal: async () => { throw new Error('must not open') },
+    })
+    const sessionId = 's-nocwd' as never
+    expectOk(await api.sessions.create(request({ sessionId })))
+    const response = await api.host.openTerminal(request({ sessionId }), new AbortController().signal)
+    expect(response.result).toMatchObject({ ok: false, error: { code: 'internal' } })
   })
 })
 

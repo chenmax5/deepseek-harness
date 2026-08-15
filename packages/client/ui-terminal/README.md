@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-Persistent-PTY terminal panel (xterm.js) as a conversation view tab: lists the session's terminals, opens new ones, renders the active terminal's scrollback through a read poll, and forwards typed input through `terminal.send` (which waits on the operation's settle — prompt / silence / timeout — like the model-facing terminal tools). The owner is the session's live agent, so panel terminals close with the session; the model-facing terminal tools are not mounted by default, so the panel's terminals stay UI-owned. Mounted by the desktop profile ([`dsh-desktop-app`](../../bundle/desktop/README.md)).
+Persistent-PTY terminal panel (xterm.js) as a conversation view tab: lists the session's terminals, opens new ones, renders the active terminal's scrollback through a read poll, and forwards typed input through `terminal.send` (which waits on the operation's settle — prompt / silence / timeout — like the model-facing terminal tools). The toolbar's 「系统终端」 button opens the OS's own visible terminal at the session project cwd through the privileged `host.openTerminal` — the escape hatch for everything the line-oriented panel cannot do (full-screen programs, signals, real history). The owner is the session's live agent, so panel terminals close with the session; the model-facing terminal tools are not mounted by default, so the panel's terminals stay UI-owned. Mounted by the desktop profile ([`dsh-desktop-app`](../../bundle/desktop/README.md)).
 
 ## Model Experience
 

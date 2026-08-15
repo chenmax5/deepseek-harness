@@ -2648,6 +2648,7 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         return ok(request, { path: target })
       },
       openPath: request => ok(request, { opened: true as const }),
+      openTerminal: request => ok(request, { opened: true as const }),
       // The keyless lane records patch applications so tests can assert the
       // review flow reached the host; the file itself is fixture data with no
       // backing store, so the outcome mirrors the hunk's path.
@@ -3313,6 +3314,7 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'host.listDirectory': return this.api.host.listDirectory(request, new AbortController().signal)
       case 'host.createDirectory': return this.api.host.createDirectory(request)
       case 'host.openPath': return this.api.host.openPath(request, new AbortController().signal)
+      case 'host.openTerminal': return this.api.host.openTerminal(request, new AbortController().signal)
       case 'host.applyPatch': return this.api.host.applyPatch(request, signal)
       case 'host.search': return this.api.host.search(request, signal)
       case 'host.readFile': return this.api.host.readFile(request, signal)

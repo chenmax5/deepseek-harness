@@ -15,7 +15,8 @@ import { rpcReceiptSchema, serverRequestSchema, serverResponseSchema } from '../
 import { hostFrameSchema, muxFrameSchema } from '../api/events.schema.ts'
 import {
   hostApplyPatchValueSchema, hostCreateDirectoryValueSchema, hostDescribeValueSchema,
-  hostListDirectoryValueSchema, hostListFilesValueSchema, hostOpenPathValueSchema, hostPickDirectoryValueSchema,
+  hostListDirectoryValueSchema, hostListFilesValueSchema, hostOpenPathValueSchema,
+  hostOpenTerminalValueSchema, hostPickDirectoryValueSchema,
   hostReadFileValueSchema, hostSearchValueSchema, hostWriteFileValueSchema, hostSetStagedWritesValueSchema,
 } from '../api/host.schema.ts'
 import {
@@ -116,6 +117,7 @@ export interface IApiClient {
     listDirectory(payload: RequestPayload<'host.listDirectory'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.listDirectory'>>>
     createDirectory(payload: RequestPayload<'host.createDirectory'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.createDirectory'>>>
     openPath(payload: RequestPayload<'host.openPath'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.openPath'>>>
+    openTerminal(payload: RequestPayload<'host.openTerminal'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.openTerminal'>>>
     applyPatch(payload: RequestPayload<'host.applyPatch'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.applyPatch'>>>
     search(payload: RequestPayload<'host.search'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.search'>>>
     readFile(payload: RequestPayload<'host.readFile'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.readFile'>>>
@@ -210,6 +212,7 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'host.listDirectory': hostListDirectoryValueSchema,
   'host.createDirectory': hostCreateDirectoryValueSchema,
   'host.openPath': hostOpenPathValueSchema,
+  'host.openTerminal': hostOpenTerminalValueSchema,
   'host.applyPatch': hostApplyPatchValueSchema,
   'host.search': hostSearchValueSchema,
   'host.readFile': hostReadFileValueSchema,
@@ -472,6 +475,7 @@ export abstract class AbstractApiClient implements IApiClient {
     listDirectory: (payload, signal) => this.callUnary('host.listDirectory', payload, signal),
     createDirectory: (payload, signal) => this.callUnary('host.createDirectory', payload, signal),
     openPath: (payload, signal) => this.callUnary('host.openPath', payload, signal),
+    openTerminal: (payload, signal) => this.callUnary('host.openTerminal', payload, signal),
     applyPatch: (payload, signal) => this.callUnary('host.applyPatch', payload, signal),
     search: (payload, signal) => this.callUnary('host.search', payload, signal),
     readFile: (payload, signal) => this.callUnary('host.readFile', payload, signal),

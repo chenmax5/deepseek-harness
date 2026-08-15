@@ -42,12 +42,29 @@ export function apply(ctx: Context): void {
     label: () => t('view.terminal'),
     inject: (sessionId: SessionId): TerminalViewInjected => {
       const connection = ctx.get('connection') as
-        | { api: { terminal: TerminalApiFace } }
+        | {
+          api: {
+            terminal: TerminalApiFace
+            host: { openTerminal(payload: { sessionId: SessionId }): Promise<{ result: { ok: boolean; error?: { message: string } } }> }
+          }
+        }
         | undefined
       if (connection === undefined) {
         throw new Error('ui-terminal: connection service unavailable')
       }
-      return { api: connection.api.terminal, sessionId }
+      return {
+        api: connection.api.terminal,
+        sessionId,
+        // The OS terminal at the session project cwd: the privileged
+        // host.openTerminal resolves the path host-side, so no directory
+        // crosses the wire. Failures surface on the panel's error line.
+        openSystemTerminal: async () => {
+          const response = await connection.api.host.openTerminal({ sessionId })
+          if (!response.result.ok) {
+            throw new Error(response.result.error?.message ?? 'host.openTerminal failed')
+          }
+        },
+      }
     },
   }, TerminalPanel))
 }

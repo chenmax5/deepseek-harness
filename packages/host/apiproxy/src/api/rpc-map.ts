@@ -44,6 +44,7 @@ export interface RpcMethodMap {
   'host.listDirectory': HostApi['listDirectory']
   'host.createDirectory': HostApi['createDirectory']
   'host.openPath': HostApi['openPath']
+  'host.openTerminal': HostApi['openTerminal']
   'host.applyPatch': HostApi['applyPatch']
   'host.search': HostApi['search']
   'host.readFile': HostApi['readFile']

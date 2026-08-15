@@ -74,6 +74,16 @@ export const hostOpenPathValueSchema = z.object({
   opened: z.literal(true),
 }) satisfies z.ZodType<Wire<ResponseValue<'host.openPath'>>>
 
+/** host.openTerminal request payload. */
+export const hostOpenTerminalRequestSchema = z.object({
+  sessionId: sessionIdSchema,
+}) satisfies z.ZodType<Wire<RequestPayload<'host.openTerminal'>>>
+
+/** host.openTerminal response value. */
+export const hostOpenTerminalValueSchema = z.object({
+  opened: z.literal(true),
+}) satisfies z.ZodType<Wire<ResponseValue<'host.openTerminal'>>>
+
 /** One diff hunk, verbatim from the write/edit tool views. */
 export const patchHunkSchema = z.object({
   path: z.string().min(1),

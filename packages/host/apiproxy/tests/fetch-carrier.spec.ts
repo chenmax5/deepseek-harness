@@ -159,6 +159,9 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async openPath(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
       },
+      async openTerminal(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
+      },
       async applyPatch(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w/a.txt' } } }
       },
@@ -459,6 +462,18 @@ describe('unary round trip (handler ⇄ client, no network)', () => {
     }
     const response = await client(api).host.openPath({ path: '/tmp/a.txt' })
     expect(opened).toBe('/tmp/a.txt')
+    expect(response.result).toEqual({ ok: true, value: { opened: true } })
+  })
+
+  it('round-trips host.openTerminal through the wire form', async () => {
+    const api = fakeApi()
+    let sessionId: unknown
+    api.host.openTerminal = async (request) => {
+      sessionId = request.payload.sessionId
+      return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
+    }
+    const response = await client(api).host.openTerminal({ sessionId: 's-1' as never })
+    expect(sessionId).toBe('s-1')
     expect(response.result).toEqual({ ok: true, value: { opened: true } })
   })
 
