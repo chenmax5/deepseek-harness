@@ -15,13 +15,18 @@ export interface TrayActions {
   quit(): void
 }
 
-/** A small square mark: a deep-blue rounded tile with a white diamond. */
+/** The DeepSeek whale mark on the brand tile, sized for the tray (32px reads crisply on hi-DPI). */
 const TRAY_ICON_DATA_URL = [
   'data:image/svg+xml;base64,',
   Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
-    + '<rect width="16" height="16" rx="3" fill="#4d6bfe"/>'
-    + '<path d="M8 3 L12 8 L8 13 L4 8 Z" fill="#ffffff"/>'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'
+    + '<rect width="32" height="32" rx="7" fill="#4d6bfe"/>'
+    + '<g fill="#ffffff">'
+    + '<circle cx="8.4" cy="16.8" r="4.4"/>'
+    + '<ellipse cx="17" cy="16.8" rx="6.8" ry="3.6"/>'
+    + '<path d="M 22 13.2 L 28.8 16.8 L 22 20.4 L 24.4 16.8 Z"/>'
+    + '</g>'
+    + '<circle cx="7.2" cy="15.8" r="1.1" fill="#4d6bfe"/>'
     + '</svg>',
   ).toString('base64'),
 ].join('')
