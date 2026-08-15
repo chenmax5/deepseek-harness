@@ -50,11 +50,13 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
    * @param terminal - allocated node-pty process.
    * @param inspector - platform process/session operations.
    * @param graceMs - TERM-to-KILL and exit-wait grace.
+   * @param platform - target platform (injectable for deterministic tests).
    */
   constructor(
     private readonly terminal: IPty,
     private readonly inspector: ProcessInspector,
     private readonly graceMs: number,
+    private readonly platform: NodeJS.Platform = process.platform,
   ) {
     this.pid = terminal.pid
     this.rootIdentity = inspector.processTree(this.pid).find(member => member.pid === this.pid)
@@ -131,7 +133,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       return
     }
     try {
-      this.terminal.kill('SIGKILL')
+      this.killShell('SIGKILL')
     } catch (_unidentifiedShellExitedDuringHostExit) {
       // Without a captured identity, node-pty is the only root kill primitive.
     }
@@ -213,10 +215,21 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     return this.survivors(this.unionMembers(survivors, this.descendants()))
   }
 
+  /**
+   * Kill the PTY shell. node-pty rejects signal names on Windows ("Signals not
+   * supported on windows"), so the no-signal form (native ConPTY termination)
+   * is used there; POSIX keeps the named-signal escalation.
+   * @param signal - the POSIX signal to send on non-Windows platforms.
+   */
+  private killShell(signal: 'SIGTERM' | 'SIGKILL'): void {
+    if (this.platform === 'win32') this.terminal.kill()
+    else this.terminal.kill(signal)
+  }
+
   private async stopShell(): Promise<void> {
     if (!this.exited) {
       try {
-        this.terminal.kill('SIGTERM')
+        this.killShell('SIGTERM')
       } catch (_topLevelAlreadyExitedDuringTerm) {
         // The exit callback is authoritative.
       }
@@ -224,7 +237,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     }
     if (!this.exited) {
       try {
-        this.terminal.kill('SIGKILL')
+        this.killShell('SIGKILL')
       } catch (_topLevelAlreadyExitedDuringKill) {
         // The exit callback is authoritative.
       }

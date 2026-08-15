@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-14-desktop-surface-phase2-slice-c-terminal-panel.md
-2026-08-14-desktop-surface-phase2-slice-c-terminal-panel.md: 6846f5066b3eec1ee9ff9fb00863229377ba9880
-2026-08-14-desktop-surface-phase2-slice-c-terminal-panel.zh.md: 43488cede6cca7c0c1ba77598acbcf4d85ade4fb
+2026-08-14-desktop-surface-phase2-slice-c-terminal-panel.md: c65573afe0d102ce2e0d0ec705254be90e2929f9
+2026-08-14-desktop-surface-phase2-slice-c-terminal-panel.zh.md: c2ccd9f805733785a973c8b38eaf8bf60c12e51c

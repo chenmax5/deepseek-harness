@@ -37,4 +37,5 @@ base bundle 挂载 `terminal-sessions`（`@deepseek-ai/dsh-terminal`）+ `termin
 - 桌面会话获得会话内终端标签；`terminal.*` 为协议级域（rpc-map、schema、fetch 载体、fixture 通道），带两个 wire 错误码（`terminal-unavailable`、`session-not-found`），浏览器安全。
 - 新客户端包 `ui-terminal` 带面板测试；桌面 E2E 冒烟覆盖 打开 → MOTD 渲染 → 键入回显。
 - E2E 套件暴露并修复了一处客户端聚合类型破坏：electron 载体测试为 `RpcId` 导入了 apiproxy 根，把宿主侧 `sessions: SessionStore` 的 Context augmentation 拖进客户端程序（破坏了无关测试中 runtime 的 `ISessions` 面）；导入改走 connection 客户端面。两个 IApiClient 测试假体补上 `terminal` 域与 `host.applyPatch`。
+- Windows 上面板 shell 为 `powershell.exe`（base bundle 的 `terminal-shell` 行按 `process.platform` 分支；该平台无 bash），且 `subprocess-local` 把进程检查降级为空——send 按提示文本 / 静默 / 超时落定，前台进程组 `signal` 不受支持（键盘 Ctrl+C 仍经 PTY 生效），teardown 用 node-pty 的无信号 kill 终止 shell（Windows 不支持具名信号）。
 - 延后：全屏交互程序（vim、top）渲染退化——注册表按行组织；长时间前台命令的输入等待 send 落定（适用后端超时）。

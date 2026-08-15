@@ -357,7 +357,44 @@ class MacProcessInspector extends PosixProcessInspector {
 }
 
 /**
- * Create the supported platform inspector or fail at plugin load.
+ * Windows process inspector. Windows has no POSIX process groups, no
+ * signal-addressable foreground group, and no cheap portable descendant
+ * table, so every inspection answers "none": the send settle degrades to
+ * prompt-text / silence / timeout, teardown kills the shell through node-pty
+ * (closing the ConPTY terminates its attached processes), and descendant
+ * tracking is skipped. Foreground-group signal delivery reports unsupported
+ * through the handle's undefined-foreground path.
+ */
+class WindowsProcessInspector implements ProcessInspector {
+  foregroundPgid(_shellPid: number): undefined {
+    return undefined
+  }
+
+  isStdinWaiting(_pgid: number): false {
+    return false
+  }
+
+  processTree(_rootPid: number): ProcessIdentity[] {
+    return []
+  }
+
+  processSession(_sessionId: number): ProcessIdentity[] {
+    return []
+  }
+
+  isAlive(_identity: ProcessIdentity): false {
+    return false
+  }
+
+  signalGroup(_pgid: number, _signal: SubprocessTerminalSignal): void {}
+
+  signalProcess(_identity: ProcessIdentity, _signal: 'SIGTERM' | 'SIGKILL'): void {}
+}
+
+/**
+ * Create the platform process inspector. Linux and macOS inspect the process
+ * table; Windows degrades to a no-inspection inspector (no process groups);
+ * other platforms fail at plugin load.
  * @param platform - target Node platform.
  * @param arch - target CPU architecture for Linux syscall numbers.
  * @param internals - filesystem/process boundary, injectable for deterministic tests.
@@ -370,5 +407,6 @@ export function createProcessInspector(
 ): ProcessInspector {
   if (platform === 'linux') return new LinuxProcessInspector(arch, internals)
   if (platform === 'darwin') return new MacProcessInspector(internals)
+  if (platform === 'win32') return new WindowsProcessInspector()
   throw new Error(`subprocess-local: terminal inspection is unsupported on platform ${platform}`)
 }

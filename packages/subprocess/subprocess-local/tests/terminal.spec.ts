@@ -399,6 +399,13 @@ describe('LocalTerminalHandle', () => {
     await handle.terminate()
   })
 
+  it('uses the no-signal node-pty kill on Windows (named signals are unsupported)', async () => {
+    const pty = new FakePty()
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, 'win32')
+    await handle.terminate()
+    expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
   it('contains process races while reporting surviving descendants', async () => {
     const pty = new FakePty()
     pty.throwKill = true

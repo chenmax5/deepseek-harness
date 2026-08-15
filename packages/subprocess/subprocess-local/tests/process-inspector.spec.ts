@@ -243,6 +243,17 @@ describe('macOS process inspector', () => {
     expect(createProcessInspector('darwin', 'arm64', fake.internals).foregroundPgid(1)).toBeUndefined()
     fake.internals.exec = () => { throw new Error('gone') }
     expect(createProcessInspector('darwin', 'arm64', fake.internals).foregroundPgid(1)).toBeUndefined()
-    expect(() => createProcessInspector('win32', 'x64', fake.internals)).toThrow('unsupported on platform win32')
+    expect(() => createProcessInspector('freebsd', 'x64', fake.internals)).toThrow('unsupported on platform freebsd')
+  })
+
+  it('degrades every inspection on Windows (no POSIX process groups)', () => {
+    const inspector = createProcessInspector('win32', 'x64', fakeInternals().internals)
+    expect(inspector.foregroundPgid(1)).toBeUndefined()
+    expect(inspector.isStdinWaiting(1)).toBe(false)
+    expect(inspector.processTree(1)).toEqual([])
+    expect(inspector.processSession(1)).toEqual([])
+    expect(inspector.isAlive({ pid: 1, started: 'start' })).toBe(false)
+    expect(() => inspector.signalGroup(1, 'SIGINT')).not.toThrow()
+    expect(() => inspector.signalProcess({ pid: 1, started: 'start' }, 'SIGKILL')).not.toThrow()
   })
 })
