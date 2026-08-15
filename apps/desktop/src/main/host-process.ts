@@ -11,7 +11,7 @@
  * @module @deepseek-ai/dsh-desktop/host-process
  */
 
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, type ChildProcess, type ForkOptions } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import stripAnsi from 'strip-ansi-cjs'
@@ -40,6 +40,27 @@ function sleep(ms: number): Promise<void> {
 interface PendingRequest {
   resolve(value: { status: number; body: string }): void
   reject(error: Error): void
+}
+
+/** Fork accepts the spawn option `windowsHide`, which the ForkOptions type omits (@types/node gap). */
+type HostForkOptions = ForkOptions & { windowsHide: boolean }
+
+/**
+ * Child-process options for the host: ipc stdio plus a hidden console on
+ * Windows — the packaged GUI app must never show a node terminal window.
+ * @param execPath - the Node binary that runs the host (DSH_HOST_NODE).
+ * @returns the fork options.
+ */
+export function hostForkOptions(execPath: string): HostForkOptions {
+  return {
+    execPath,
+    // The host's stderr is piped so the shell can persist it to the host
+    // log (diagnostic material); stdout stays inherited for the dev console.
+    // windowsHide keeps the console-subsystem node child from popping a
+    // visible terminal window when the packaged GUI app spawns it.
+    stdio: ['inherit', 'inherit', 'pipe', 'ipc'],
+    windowsHide: true,
+  }
 }
 
 /**
@@ -155,12 +176,11 @@ export class HostProcess {
 
   private spawn(): void {
     const modulePath = createRequire(import.meta.url).resolve('@deepseek-ai/dsh/lib/bin.js')
-    const child = fork(modulePath, ['--profile', DESKTOP_PROFILE], {
-      execPath: process.env[HOST_NODE_ENV] ?? 'node',
-      // The host's stderr is piped so the shell can persist it to the host
-      // log (diagnostic material); stdout stays inherited for the dev console.
-      stdio: ['inherit', 'inherit', 'pipe', 'ipc'],
-    })
+    const child = fork(
+      modulePath,
+      ['--profile', DESKTOP_PROFILE],
+      hostForkOptions(process.env[HOST_NODE_ENV] ?? 'node'),
+    )
     this.child = child
     this.attempt += 1
     // Tee the host's stderr: to the shell log (bounded rotation) and to this

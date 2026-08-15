@@ -358,6 +358,10 @@ export function spawnSubprocess(spec: SubprocessSpawnSpec, internals: SpawnInter
     // `detached` gives teardown a tree root on POSIX (its own process group);
     // Windows terminates by root pid through taskkill /T instead.
     detached: platform !== 'win32',
+    // Hide the child console on Windows: a GUI host has no console, so a
+    // console-subsystem child (pwsh, node) would otherwise pop a visible
+    // terminal window for every spawned command.
+    windowsHide: true,
   })
 
   const collectStream = (mode: SubprocessOutputMode, stream: Readable | null, label: string): OutputCollector | undefined => {

@@ -12,7 +12,7 @@ Status: implemented
 
 ### 进程模型：harness 作为独立 Node 子进程运行
 
-Electron 主进程只做系统面（窗口、单实例、窗口状态、退出确认、协议、IPC 网关）。它用 stdio `ipc` 以 `child_process` 拉起 `dsh --profile desktop`，二进制可用 `DSH_HOST_NODE` 覆盖（默认 `node`）。理由：崩溃隔离并可自动重启（渲染进程经既有 `ConnectionController` 退避重连），且 Node 版本不受 Electron 内置运行时约束（harness engines 要求 `^22.19 || >=24`；开发期用系统 Node，打包期内置独立运行时）。宿主即既有 profile 启动：desktop = base + web-app + desktop-app bundle 层，不重实现任何 harness 能力。
+Electron 主进程只做系统面（窗口、单实例、窗口状态、退出确认、协议、IPC 网关）。它用 stdio `ipc` 以 `child_process` 拉起 `dsh --profile desktop`，Windows 上隐藏子进程控制台（`windowsHide`，打包 GUI 绝不弹出 node 终端窗口），二进制可用 `DSH_HOST_NODE` 覆盖（默认 `node`）。理由：崩溃隔离并可自动重启（渲染进程经既有 `ConnectionController` 退避重连），且 Node 版本不受 Electron 内置运行时约束（harness engines 要求 `^22.19 || >=24`；开发期用系统 Node，打包期内置独立运行时）。宿主即既有 profile 启动：desktop = base + web-app + desktop-app bundle 层，不重实现任何 harness 能力。
 
 ### 传输：dsh-client-connection 内的桌面载体
 

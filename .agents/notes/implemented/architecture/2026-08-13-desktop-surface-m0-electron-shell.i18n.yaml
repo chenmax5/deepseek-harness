@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-13-desktop-surface-m0-electron-shell.md
-2026-08-13-desktop-surface-m0-electron-shell.md: 21fd68f6a7d7596bbef699950dd8fd0ebfc8c6e0
-2026-08-13-desktop-surface-m0-electron-shell.zh.md: ff213c29e5993d65d62ab57afd858bbf4afeb09a
+2026-08-13-desktop-surface-m0-electron-shell.md: 2d936e6a80e9d85e54cad2a8909b71dd4ab8beb7
+2026-08-13-desktop-surface-m0-electron-shell.zh.md: 8c4ebf33fc8513f2c1172d2efe0863f0e87404a7

@@ -12,7 +12,7 @@ English | [中文](2026-08-13-desktop-surface-m0-electron-shell.zh.md)
 
 ### Process model: the harness runs as an independent Node child
 
-The Electron main process is system-surface only (window, single instance, window state, exit confirmation, protocol, IPC gateway). It spawns `dsh --profile desktop` as a `child_process` child with stdio `ipc`, overridable binary via `DSH_HOST_NODE` (default `node`). Rationale: crash isolation with automatic restart (the renderer reconnects through the existing `ConnectionController` backoff), and a Node version independent of Electron's bundled runtime (the harness engines require `^22.19 || >=24`; the machine's system Node is the dev host, packaging will ship a bundled runtime). The host is the existing profile boot: desktop = base + web-app + desktop-app bundle layers, so nothing harness-shaped is reimplemented.
+The Electron main process is system-surface only (window, single instance, window state, exit confirmation, protocol, IPC gateway). It spawns `dsh --profile desktop` as a `child_process` child with stdio `ipc` and a hidden console on Windows (`windowsHide`, so the packaged GUI never shows a node terminal window), overridable binary via `DSH_HOST_NODE` (default `node`). Rationale: crash isolation with automatic restart (the renderer reconnects through the existing `ConnectionController` backoff), and a Node version independent of Electron's bundled runtime (the harness engines require `^22.19 || >=24`; the machine's system Node is the dev host, packaging will ship a bundled runtime). The host is the existing profile boot: desktop = base + web-app + desktop-app bundle layers, so nothing harness-shaped is reimplemented.
 
 ### Transport: the desktop carrier inside dsh-client-connection
 
