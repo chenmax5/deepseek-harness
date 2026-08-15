@@ -18,6 +18,8 @@ export interface Config {
   scrollbackLines?: number
   /** Maximum retained UTF-8 bytes. */
   scrollbackMaxBytes?: number
+  /** Maximum retained interactive raw-output bytes (the panel's poll tail). */
+  rawTailMaxBytes?: number
   /** Maximum bytes returned by one read or settled viewport. */
   maxReadBytes?: number
   /** Readiness polling interval. */
@@ -49,6 +51,7 @@ export const Config: z<Config> = z.object({
   cols: z.number().default(160),
   scrollbackLines: z.number().default(10_000),
   scrollbackMaxBytes: z.number().default(4 * 1024 * 1024),
+  rawTailMaxBytes: z.number().default(1024 * 1024),
   maxReadBytes: z.number().default(256 * 1024),
   pollIntervalMs: z.number().default(50),
   exactProbeAfterMs: z.number().default(150),

@@ -10,6 +10,8 @@ import { TerminalBackendCleanupError } from './types.ts'
 import type {
   TerminalBackend,
   TerminalBackendSession,
+  TerminalReadRawRequest,
+  TerminalReadRawResult,
   TerminalReadRequest,
   TerminalReadResult,
   TerminalSendOperation,
@@ -26,6 +28,8 @@ export type {
   TerminalBackend,
   TerminalBackendSession,
   TerminalBackendSpawnSpec,
+  TerminalReadRawRequest,
+  TerminalReadRawResult,
   TerminalReadRequest,
   TerminalReadResult,
   TerminalSendOperation,
@@ -266,6 +270,39 @@ export class TerminalSessionService extends Service {
    */
   read(owner: Agent, id: TerminalSessionId, request: TerminalReadRequest = {}): TerminalReadResult {
     return this.expectOwned(owner, id).session.read(request)
+  }
+
+  /**
+   * Read the interactive raw-output tail from an owned session.
+   * @param owner - exact session owner.
+   * @param id - target PTY identity.
+   * @param request - the byte offset the caller already rendered.
+   * @returns the raw delta and the new total offset.
+   */
+  readRaw(owner: Agent, id: TerminalSessionId, request: TerminalReadRawRequest): TerminalReadRawResult {
+    return this.expectOwned(owner, id).session.readRaw(request)
+  }
+
+  /**
+   * Write text to an owned session without waiting for a settle (the panel's
+   * interactive input path; model tools keep the settling `send`).
+   * @param owner - exact session owner.
+   * @param id - target PTY identity.
+   * @param text - raw input bytes to deliver.
+   */
+  async write(owner: Agent, id: TerminalSessionId, text: string): Promise<void> {
+    await this.expectOwned(owner, id).session.write(text)
+  }
+
+  /**
+   * Resize one owned session's PTY viewport.
+   * @param owner - exact session owner.
+   * @param id - target PTY identity.
+   * @param rows - new row count.
+   * @param cols - new column count.
+   */
+  async resize(owner: Agent, id: TerminalSessionId, rows: number, cols: number): Promise<void> {
+    await this.expectOwned(owner, id).session.resize(rows, cols)
   }
 
   /**

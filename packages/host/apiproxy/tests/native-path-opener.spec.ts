@@ -16,7 +16,7 @@ vi.mock('node:child_process', () => ({ execFile: execFileMock }))
 
 import { release as osRelease } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { canOpenNativePath, canOpenNativeTerminal, openNativePath, openNativeTerminal, openNativeTextFile, type PathOpenerRunner } from '../src/native-path-opener.ts'
+import { canOpenNativePath, openNativePath, openNativeTextFile, type PathOpenerRunner } from '../src/native-path-opener.ts'
 
 const signal = () => new AbortController().signal
 
@@ -317,61 +317,5 @@ describe('canOpenNativePath', () => {
       || marked(env.DISPLAY) || marked(env.WAYLAND_DISPLAY)
 
     expect(canOpenNativePath({ platform: 'linux', osRelease: '6.8.0-generic' })).toBe(expected)
-  })
-})
-
-describe('native terminal opener', () => {
-  it('prefers Windows Terminal and falls back to a visible PowerShell', async () => {
-    const requestSignal = signal()
-    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('C:\\workspace', requestSignal, { platform: 'win32', terminalRun: run })
-    expect(run).toHaveBeenCalledWith('wt', ['-d', 'C:\\workspace'], requestSignal)
-
-    run.mockRejectedValueOnce(Object.assign(new Error('not found'), { code: 'ENOENT' }))
-    await openNativeTerminal('C:\\workspace', requestSignal, { platform: 'win32', terminalRun: run })
-    expect(run).toHaveBeenLastCalledWith('powershell.exe', [
-      '-NoLogo', '-NoProfile', '-NoExit',
-      '-Command', "Set-Location -LiteralPath 'C:\\workspace'",
-    ], requestSignal)
-  })
-
-  it('opens Terminal.app at the directory on macOS', async () => {
-    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('/Users/test/project', signal(), { platform: 'darwin', terminalRun: run })
-    expect(run).toHaveBeenCalledWith('open', ['-a', 'Terminal', '/Users/test/project'], expect.any(AbortSignal))
-  })
-
-  it('asks x-terminal-emulator on desktop Linux', async () => {
-    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('/tmp/project', signal(), {
-      platform: 'linux', osRelease: '6.8.0-generic', env: { DISPLAY: ':0' }, terminalRun: run,
-    })
-    expect(run).toHaveBeenCalledWith('x-terminal-emulator', ['--working-directory=/tmp/project'], expect.any(AbortSignal))
-  })
-
-  it('translates a WSL path for the Windows desktop terminal', async () => {
-    const run = vi.fn<PathOpenerRunner>(async command => command === 'wslpath'
-      ? { stdout: '\\\\wsl.localhost\\Ubuntu\\home\\project\r\n', stderr: '' }
-      : { stdout: '', stderr: '' })
-    await openNativeTerminal('/home/project', signal(), {
-      platform: 'linux', osRelease: '5.15.153.1-microsoft-standard-WSL2', env: {}, terminalRun: run,
-    })
-    expect(run.mock.calls).toEqual([
-      ['wslpath', ['-w', '/home/project'], expect.any(AbortSignal)],
-      ['wt', ['-d', '\\\\wsl.localhost\\Ubuntu\\home\\project'], expect.any(AbortSignal)],
-    ])
-  })
-
-  it('rejects an unsupported platform', async () => {
-    await expect(openNativeTerminal('/tmp', signal(), { platform: 'freebsd', terminalRun: vi.fn() }))
-      .rejects.toThrow('unsupported on freebsd')
-  })
-
-  it('mirrors the path-opener capability on every platform', () => {
-    expect(canOpenNativeTerminal({ platform: 'darwin', env: {} })).toBe(true)
-    expect(canOpenNativeTerminal({ platform: 'win32', env: {} })).toBe(true)
-    expect(canOpenNativeTerminal({ platform: 'linux', osRelease: '6.8.0-generic', env: {} })).toBe(false)
-    expect(canOpenNativeTerminal({ platform: 'linux', osRelease: '6.8.0-generic', env: { DISPLAY: ':0' } })).toBe(true)
-    expect(canOpenNativeTerminal({ platform: 'freebsd', env: {} })).toBe(false)
   })
 })

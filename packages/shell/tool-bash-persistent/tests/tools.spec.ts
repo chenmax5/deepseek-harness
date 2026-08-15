@@ -8,6 +8,7 @@ import TerminalSessionService from '@deepseek-ai/dsh-terminal'
 import type {
   TerminalBackend,
   TerminalBackendSession,
+  TerminalReadRawRequest,
   TerminalReadRequest,
   TerminalSendOperation,
   TerminalSendRequest,
@@ -242,6 +243,14 @@ class StubPtySession implements TerminalBackendSession {
   signal(_signal: TerminalSignal) {
     return Promise.resolve({ delivered: true as const, targetPgid: 123 })
   }
+
+  readRaw(_request: TerminalReadRawRequest) {
+    return { text: '', next: 0, truncated: false }
+  }
+
+  async write(_text: string): Promise<void> {}
+
+  async resize(_rows: number, _cols: number): Promise<void> {}
 
   status() {
     return this.statusValue

@@ -7,6 +7,7 @@ import TerminalSessionService, { TerminalBackendCleanupError, TerminalError, Ter
 import type {
   TerminalBackend,
   TerminalBackendSession,
+  TerminalReadRawRequest,
   TerminalReadRequest,
   TerminalSendOperation,
   TerminalSendRequest,
@@ -51,6 +52,8 @@ class StubSession implements TerminalBackendSession {
   readonly motd = 'stub ready'
   readonly pid = 123
   closed: string[] = []
+  writes: string[] = []
+  resizes: Array<[number, number]> = []
   statusValue: TerminalSessionStatus = { kind: 'running' }
   operation: TerminalSendOperation | undefined
   rejectSend = false
@@ -85,6 +88,18 @@ class StubSession implements TerminalBackendSession {
 
   read(request: TerminalReadRequest) {
     return { text: `${request.offset ?? 0}:${request.count ?? 0}`, totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: false }
+  }
+
+  readRaw(request: TerminalReadRawRequest) {
+    return { text: `raw:${request.offset}`, next: request.offset + 4, truncated: false }
+  }
+
+  async write(text: string): Promise<void> {
+    this.writes.push(text)
+  }
+
+  async resize(rows: number, cols: number): Promise<void> {
+    this.resizes.push([rows, cols])
   }
 
   async signal(signal: TerminalSignal) {
@@ -533,6 +548,28 @@ describe('TerminalSessionService ownership and lifecycle', () => {
     await disposeAgentScope(owner)
     expect(b.sessions[0]?.closed).toEqual(['PTY owner disposed'])
     expect(ctx.terminals.list(owner)).toEqual([])
+  })
+
+  it('serves the interactive raw tail, writes, and resizes through the backend', async () => {
+    const ctx = await harness()
+    const b = backend()
+    ctx.terminals.registerBackend(b.provider)
+    const owner = stubAgent(ctx, 'owner')
+    ctx.agents.register(owner)
+    const created = await ctx.terminals.spawn(owner, { type: 'stub' })
+
+    expect(ctx.terminals.readRaw(owner, created.sessionId, { offset: 2 })).toEqual({
+      text: 'raw:2', next: 6, truncated: false,
+    })
+    await ctx.terminals.write(owner, created.sessionId, 'ls\r')
+    expect(b.sessions[0]?.writes).toEqual(['ls\r'])
+    await ctx.terminals.resize(owner, created.sessionId, 24, 100)
+    expect(b.sessions[0]?.resizes).toEqual([[24, 100]])
+
+    const foreign = stubAgent(ctx, 'foreign')
+    ctx.agents.register(foreign)
+    expect(() => ctx.terminals.readRaw(foreign, created.sessionId, { offset: 0 }))
+      .toThrow('belongs to another agent')
   })
 
   it('kills idempotently and service disposal closes all owners', async () => {

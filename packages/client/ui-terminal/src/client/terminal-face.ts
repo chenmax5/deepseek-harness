@@ -33,25 +33,22 @@ export interface TerminalApiFace {
     payload: { sessionId: SessionId; type: string; name?: string; cwd?: string },
     signal?: AbortSignal,
   ): Promise<{ readonly result: FaceResult<TerminalSnapshotWire & { readonly motd: string }> }>
-  read(
-    payload: { sessionId: SessionId; terminalId: string; offset?: number; count?: number },
+  readRaw(
+    payload: { sessionId: SessionId; terminalId: string; offset: number },
     signal?: AbortSignal,
   ): Promise<{ readonly result: FaceResult<{
     readonly text: string
-    readonly totalLines: number
-    readonly lineBegin: number
-    readonly lineEnd: number
+    readonly next: number
     readonly truncated: boolean
   }> }>
-  send(
-    payload: { sessionId: SessionId; terminalId: string; text: string; submit?: boolean },
+  write(
+    payload: { sessionId: SessionId; terminalId: string; text: string },
     signal?: AbortSignal,
-  ): Promise<{ readonly result: FaceResult<{
-    readonly sessionId: string
-    readonly viewport: string
-    readonly waitReason: string
-    readonly sessionStatus: TerminalStatusWire
-  }> }>
+  ): Promise<{ readonly result: FaceResult<{ readonly delivered: true }> }>
+  resize(
+    payload: { sessionId: SessionId; terminalId: string; rows: number; cols: number },
+    signal?: AbortSignal,
+  ): Promise<{ readonly result: FaceResult<{ readonly rows: number; readonly cols: number }> }>
   close(
     payload: { sessionId: SessionId; terminalId: string },
     signal?: AbortSignal,

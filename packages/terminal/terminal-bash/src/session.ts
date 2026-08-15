@@ -9,6 +9,8 @@ import type {
 import { TerminalError } from '@deepseek-ai/dsh-terminal'
 import type {
   TerminalBackendSession,
+  TerminalReadRawRequest,
+  TerminalReadRawResult,
   TerminalReadRequest,
   TerminalReadResult,
   TerminalSendOperation,
@@ -159,6 +161,10 @@ export class LocalPtySession implements TerminalBackendSession {
   private readonly decoder = new TextDecoder()
   private readonly sanitizer: TerminalSanitizer
   private readonly scrollback: BoundedTextBuffer
+  /** Interactive raw-output tail (control sequences intact) for the panel poll. */
+  private rawTail = ''
+  /** Total raw bytes ever produced; the retained window is `[rawTotal - rawTail.length, rawTotal)`. */
+  private rawTotal = 0
   private readonly outputEnded = Promise.withResolvers<void>()
   private readonly completion: Promise<void>
   private statusValue: TerminalSessionStatus = { kind: 'running' }
@@ -339,6 +345,33 @@ export class LocalPtySession implements TerminalBackendSession {
     }
   }
 
+  readRaw(request: TerminalReadRawRequest): TerminalReadRawResult {
+    if (!Number.isSafeInteger(request.offset) || request.offset < 0) {
+      throw new Error('PTY raw read offset must be a non-negative safe integer')
+    }
+    const windowStart = this.rawTotal - this.rawTail.length
+    if (request.offset < windowStart) {
+      // The requested bytes were pruned: restart at the retained tail and tell
+      // the panel to redraw instead of appending a gap.
+      return { text: this.rawTail, next: this.rawTotal, truncated: true }
+    }
+    return {
+      text: this.rawTail.slice(request.offset - windowStart),
+      next: this.rawTotal,
+      truncated: false,
+    }
+  }
+
+  async write(text: string): Promise<void> {
+    if (this.closing) throw new Error('PTY session is closing')
+    await this.terminal.write(text)
+  }
+
+  async resize(rows: number, cols: number): Promise<void> {
+    if (this.closing) throw new Error('PTY session is closing')
+    await this.terminal.resize(rows, cols)
+  }
+
   async signal(signal: TerminalSignal): Promise<TerminalSignalResult> {
     if (this.closing) throw new Error('PTY session is closing')
     const targetPgid = await this.terminal.signalForeground(signal)
@@ -378,6 +411,7 @@ export class LocalPtySession implements TerminalBackendSession {
   }
 
   private onData(data: string): void {
+    this.appendRaw(data)
     const sanitized = this.sanitizer.push(data)
     this.appendOutput(sanitized.text)
     if (sanitized.prompt) {
@@ -418,6 +452,15 @@ export class LocalPtySession implements TerminalBackendSession {
     this.lastOutputAt = Date.now()
     this.scrollback.append(text)
     this.active?.append(text)
+  }
+
+  /** Retain the interactive raw-output tail (bounded by `rawTailMaxBytes`). */
+  private appendRaw(text: string): void {
+    this.rawTail += text
+    this.rawTotal += text.length
+    if (this.rawTail.length > this.config.rawTailMaxBytes) {
+      this.rawTail = this.rawTail.slice(-this.config.rawTailMaxBytes)
+    }
   }
 
   private schedulePoll(operation: LocalSendOperation, delayMs = this.config.pollIntervalMs): void {

@@ -15,13 +15,13 @@ import { rpcReceiptSchema, serverRequestSchema, serverResponseSchema } from '../
 import { hostFrameSchema, muxFrameSchema } from '../api/events.schema.ts'
 import {
   hostApplyPatchValueSchema, hostCreateDirectoryValueSchema, hostDescribeValueSchema,
-  hostListDirectoryValueSchema, hostListFilesValueSchema, hostOpenPathValueSchema,
-  hostOpenTerminalValueSchema, hostPickDirectoryValueSchema,
+  hostListDirectoryValueSchema, hostListFilesValueSchema, hostOpenPathValueSchema, hostPickDirectoryValueSchema,
   hostReadFileValueSchema, hostSearchValueSchema, hostWriteFileValueSchema, hostSetStagedWritesValueSchema,
 } from '../api/host.schema.ts'
 import {
   terminalCloseValueSchema, terminalListValueSchema, terminalOpenValueSchema,
-  terminalReadValueSchema, terminalSendValueSchema, terminalSignalValueSchema,
+  terminalReadRawValueSchema, terminalReadValueSchema, terminalResizeValueSchema,
+  terminalSendValueSchema, terminalSignalValueSchema, terminalWriteValueSchema,
 } from '../api/terminal.schema.ts'
 import {
   sessionCancelValueSchema,
@@ -117,7 +117,6 @@ export interface IApiClient {
     listDirectory(payload: RequestPayload<'host.listDirectory'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.listDirectory'>>>
     createDirectory(payload: RequestPayload<'host.createDirectory'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.createDirectory'>>>
     openPath(payload: RequestPayload<'host.openPath'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.openPath'>>>
-    openTerminal(payload: RequestPayload<'host.openTerminal'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.openTerminal'>>>
     applyPatch(payload: RequestPayload<'host.applyPatch'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.applyPatch'>>>
     search(payload: RequestPayload<'host.search'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.search'>>>
     readFile(payload: RequestPayload<'host.readFile'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'host.readFile'>>>
@@ -128,7 +127,10 @@ export interface IApiClient {
   terminal: {
     open(payload: RequestPayload<'terminal.open'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.open'>>>
     read(payload: RequestPayload<'terminal.read'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.read'>>>
+    readRaw(payload: RequestPayload<'terminal.readRaw'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.readRaw'>>>
     send(payload: RequestPayload<'terminal.send'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.send'>>>
+    write(payload: RequestPayload<'terminal.write'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.write'>>>
+    resize(payload: RequestPayload<'terminal.resize'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.resize'>>>
     signal(payload: RequestPayload<'terminal.signal'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.signal'>>>
     close(payload: RequestPayload<'terminal.close'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.close'>>>
     list(payload: RequestPayload<'terminal.list'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'terminal.list'>>>
@@ -212,7 +214,6 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'host.listDirectory': hostListDirectoryValueSchema,
   'host.createDirectory': hostCreateDirectoryValueSchema,
   'host.openPath': hostOpenPathValueSchema,
-  'host.openTerminal': hostOpenTerminalValueSchema,
   'host.applyPatch': hostApplyPatchValueSchema,
   'host.search': hostSearchValueSchema,
   'host.readFile': hostReadFileValueSchema,
@@ -221,7 +222,10 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'host.setStagedWrites': hostSetStagedWritesValueSchema,
   'terminal.open': terminalOpenValueSchema,
   'terminal.read': terminalReadValueSchema,
+  'terminal.readRaw': terminalReadRawValueSchema,
   'terminal.send': terminalSendValueSchema,
+  'terminal.write': terminalWriteValueSchema,
+  'terminal.resize': terminalResizeValueSchema,
   'terminal.signal': terminalSignalValueSchema,
   'terminal.close': terminalCloseValueSchema,
   'terminal.list': terminalListValueSchema,
@@ -475,7 +479,6 @@ export abstract class AbstractApiClient implements IApiClient {
     listDirectory: (payload, signal) => this.callUnary('host.listDirectory', payload, signal),
     createDirectory: (payload, signal) => this.callUnary('host.createDirectory', payload, signal),
     openPath: (payload, signal) => this.callUnary('host.openPath', payload, signal),
-    openTerminal: (payload, signal) => this.callUnary('host.openTerminal', payload, signal),
     applyPatch: (payload, signal) => this.callUnary('host.applyPatch', payload, signal),
     search: (payload, signal) => this.callUnary('host.search', payload, signal),
     readFile: (payload, signal) => this.callUnary('host.readFile', payload, signal),
@@ -490,7 +493,12 @@ export abstract class AbstractApiClient implements IApiClient {
     // operator-paced; caller/connection aborts remain (like pickDirectory).
     open: (payload, signal) => this.callUnary('terminal.open', payload, signal, 'caller-signal-only'),
     read: (payload, signal) => this.callUnary('terminal.read', payload, signal),
+    readRaw: (payload, signal) => this.callUnary('terminal.readRaw', payload, signal),
     send: (payload, signal) => this.callUnary('terminal.send', payload, signal, 'caller-signal-only'),
+    // Interactive panel input is fire-and-forget (no settle wait); the raw
+    // read poll is equally caller-paced.
+    write: (payload, signal) => this.callUnary('terminal.write', payload, signal, 'caller-signal-only'),
+    resize: (payload, signal) => this.callUnary('terminal.resize', payload, signal),
     signal: (payload, signal) => this.callUnary('terminal.signal', payload, signal),
     close: (payload, signal) => this.callUnary('terminal.close', payload, signal, 'caller-signal-only'),
     list: (payload, signal) => this.callUnary('terminal.list', payload, signal),

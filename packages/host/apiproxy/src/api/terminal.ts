@@ -84,6 +84,42 @@ export interface TerminalSendRequestWire extends TerminalIdRequest {
   submit?: boolean
 }
 
+/** terminal.write request payload (interactive panel input, no settle wait). */
+export interface TerminalWriteRequestWire extends TerminalIdRequest {
+  /** Raw input bytes to deliver. */
+  text: string
+}
+
+/** terminal.readRaw request payload: the interactive raw-output tail poll. */
+export interface TerminalReadRawRequestWire extends TerminalIdRequest {
+  /** Absolute byte offset the panel already rendered. */
+  offset: number
+}
+
+/** terminal.readRaw response value: the raw delta and the new total offset. */
+export interface TerminalReadRawResultWire {
+  /** Raw bytes since the requested offset (escape sequences intact). */
+  text: string
+  /** New total byte offset; equals `offset + text.length` when nothing was pruned. */
+  next: number
+  /** True when the requested offset predates the retained tail and `text` restarts it. */
+  truncated: boolean
+}
+
+/** terminal.resize request payload. */
+export interface TerminalResizeRequestWire extends TerminalIdRequest {
+  /** New viewport height in rows. */
+  rows: number
+  /** New viewport width in columns. */
+  cols: number
+}
+
+/** terminal.resize response value: the applied viewport dimensions. */
+export interface TerminalResizeResultWire {
+  rows: number
+  cols: number
+}
+
 /** terminal.send response value: the settled send's viewport and wait reason. */
 export interface TerminalSendResultWire {
   /** The session's terminal identity. */
@@ -108,8 +144,14 @@ export interface TerminalsApi {
   open(request: RpcRequest<TerminalOpenRequest>, signal: AbortSignal): Promise<RpcResponse<TerminalOpenResultWire>>
   /** Read one bounded scrollback page without sending input. */
   read(request: RpcRequest<TerminalReadRequestWire>, signal: AbortSignal): Promise<RpcResponse<TerminalReadResultWire>>
+  /** Read the interactive raw-output tail (escape sequences intact). */
+  readRaw(request: RpcRequest<TerminalReadRawRequestWire>, signal: AbortSignal): Promise<RpcResponse<TerminalReadRawResultWire>>
   /** Write text to a terminal and wait for the operation's settle (prompt / silence / timeout / exit). */
   send(request: RpcRequest<TerminalSendRequestWire>, signal: AbortSignal): Promise<RpcResponse<TerminalSendResultWire>>
+  /** Write raw input without waiting for a settle (interactive panel keystrokes). */
+  write(request: RpcRequest<TerminalWriteRequestWire>, signal: AbortSignal): Promise<RpcResponse<{ delivered: true }>>
+  /** Resize one session-owned PTY viewport. */
+  resize(request: RpcRequest<TerminalResizeRequestWire>, signal: AbortSignal): Promise<RpcResponse<TerminalResizeResultWire>>
   /** Deliver an allowed signal to the verified foreground process group. */
   signal(request: RpcRequest<TerminalSignalRequestWire>, signal: AbortSignal): Promise<RpcResponse<{ delivered: true; targetPgid: number }>>
   /** Close one terminal and wait until its captured process tree is gone. */

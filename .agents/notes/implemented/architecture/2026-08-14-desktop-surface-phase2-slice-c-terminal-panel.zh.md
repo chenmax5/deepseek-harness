@@ -35,8 +35,8 @@ base bundle 挂载 `terminal-sessions`（`@deepseek-ai/dsh-terminal`）+ `termin
 ## Consequences（影响）
 
 - 桌面会话获得会话内终端标签；`terminal.*` 为协议级域（rpc-map、schema、fetch 载体、fixture 通道），带两个 wire 错误码（`terminal-unavailable`、`session-not-found`），浏览器安全。
+- 面板是 VS Code 式交互终端：渲染经 `terminal.readRaw` 拉取的 RAW PTY 流（转义序列原样保留，vim/top 可用，按有界字节尾提供），每个按键经 `terminal.write` 立即直通（免等待、无落定），视口经 `terminal.resize` 随面板自适应。模型面向的 `terminal.send`/`terminal.read` 路径（净化滚动条 + 落定）保持不变，供终端工具使用。
 - 新客户端包 `ui-terminal` 带面板测试；桌面 E2E 冒烟覆盖 打开 → MOTD 渲染 → 键入回显。
 - E2E 套件暴露并修复了一处客户端聚合类型破坏：electron 载体测试为 `RpcId` 导入了 apiproxy 根，把宿主侧 `sessions: SessionStore` 的 Context augmentation 拖进客户端程序（破坏了无关测试中 runtime 的 `ISessions` 面）；导入改走 connection 客户端面。两个 IApiClient 测试假体补上 `terminal` 域与 `host.applyPatch`。
-- Windows 上面板 shell 为 `powershell.exe`（base bundle 的 `terminal-shell` 行按 `process.platform` 分支；该平台无 bash），且 `subprocess-local` 把进程检查降级为空——send 按提示文本 / 静默 / 超时落定，前台进程组 `signal` 不受支持（键盘 Ctrl+C 仍经 PTY 生效），teardown 用 node-pty 的无信号 kill 终止 shell（Windows 不支持具名信号）。PowerShell 的 prompt 函数输出同样的 OSC 133;D 标记 + `dsh> `，使启动与 send 落定保持提示符级精确。
-- 面板工具栏提供「系统终端」——特权方法 `host.openTerminal(sessionId)` 在会话项目 cwd 打开系统自带的可见终端（Windows Terminal，回退可见 PowerShell；macOS 用 Terminal.app；桌面 Linux 用 x-terminal-emulator），作为行式面板无法覆盖场景的逃生口；会话 id 在宿主侧解析，路径不跨线。
-- 延后：全屏交互程序（vim、top）渲染退化——注册表按行组织；长时间前台命令的输入等待 send 落定（适用后端超时）。
+- Windows 上面板 shell 为 `powershell.exe`（base bundle 的 `terminal-shell` 行按 `process.platform` 分支；该平台无 bash，prompt 函数输出同样的 OSC 133;D 标记 + `dsh> `，使启动与模型 send 落定保持提示符级精确）。`subprocess-local` 把 POSIX 进程检查降级为空——模型面向的前台进程组 `signal` 在该平台不可用，而面板的 raw 写入路径完全不需要它（键盘 Ctrl+C 与全屏程序都经 PTY 生效）；teardown 用 node-pty 的无信号 kill 终止 shell（Windows 不支持具名信号）。
+- 延后：raw 尾部为有界字节窗口（被裁剪时面板整体重绘），输出走 100ms 拉取轮询而非推送流，全屏程序仅在面板内 xterm 中渲染（宿主滚动条对模型工具仍保持行式）。

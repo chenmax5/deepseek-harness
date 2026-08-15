@@ -76,7 +76,6 @@ function scriptedApi(overrides: {
         version: '0-test', cwd: '/t', attachedSessions: 0, canOpenPath: true,
       }),
       pickDirectory: r => ok(r, { path: null }),
-      openTerminal: r => ok(r, { opened: true as const }),
       listDirectory: r => ok(r, { path: '/t', home: '/t', crumbs: [], entries: [], truncated: false }),
       createDirectory: r => ok(r, { path: '/t/new' }),
       openPath: r => ok(r, { opened: true as const }),
@@ -91,7 +90,10 @@ function scriptedApi(overrides: {
     terminal: {
       open: r => ok(r, { sessionId: 'pty-1', type: 'shell', status: { kind: 'running' }, motd: '' }),
       read: r => ok(r, { text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false }),
+      readRaw: r => ok(r, { text: '', next: 0, truncated: false }),
       send: r => ok(r, { sessionId: 'pty-1', viewport: '', waitReason: 'stdin_read', sessionStatus: { kind: 'running' } }),
+      write: r => ok(r, { delivered: true as const }),
+      resize: r => ok(r, { rows: r.payload.rows, cols: r.payload.cols }),
       signal: r => ok(r, { delivered: true as const, targetPgid: 1 }),
       close: r => ok(r, { sessionId: 'pty-1', outcome: 'closed' as const }),
       list: r => ok(r, { items: [] }),

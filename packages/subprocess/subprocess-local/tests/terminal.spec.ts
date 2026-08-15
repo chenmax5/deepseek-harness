@@ -11,6 +11,7 @@ class FakePty {
   pid = 123
   readonly writes: string[] = []
   readonly kills: string[] = []
+  readonly resizes: Array<[number, number]> = []
   autoExitOnKill = true
   throwKill = false
   onKill?: () => void
@@ -36,6 +37,8 @@ class FakePty {
   }
 
   write(data: string): void { this.writes.push(data) }
+
+  resize(cols: number, rows: number): void { this.resizes.push([cols, rows]) }
 
   kill(signal?: string): void {
     if (this.throwKill) throw new Error('process raced')
@@ -404,6 +407,20 @@ describe('LocalTerminalHandle', () => {
     const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, 'win32')
     await handle.terminate()
     expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
+  it('resizes the PTY viewport through node-pty (cols, rows order)', async () => {
+    const pty = new FakePty()
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10)
+    await handle.resize(24, 80)
+    expect(pty.resizes).toEqual([[80, 24]])
+  })
+
+  it('refuses resize after the terminal exited', async () => {
+    const pty = new FakePty()
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10)
+    pty.emitExit(0)
+    await expect(handle.resize(24, 80)).rejects.toThrow('has exited')
   })
 
   it('contains process races while reporting surviving descendants', async () => {

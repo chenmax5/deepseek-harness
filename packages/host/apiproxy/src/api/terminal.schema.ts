@@ -55,6 +55,46 @@ export const terminalReadValueSchema = z.object({
   truncated: z.boolean(),
 }) satisfies z.ZodType<Wire<ResponseValue<'terminal.read'>>>
 
+/** terminal.readRaw request payload. */
+export const terminalReadRawRequestSchema = z.object({
+  sessionId: sessionIdSchema,
+  terminalId: z.string().min(1),
+  offset: z.number().int().nonnegative(),
+}) satisfies z.ZodType<Wire<RequestPayload<'terminal.readRaw'>>>
+
+/** terminal.readRaw response value. */
+export const terminalReadRawValueSchema = z.object({
+  text: z.string(),
+  next: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+}) satisfies z.ZodType<Wire<ResponseValue<'terminal.readRaw'>>>
+
+/** terminal.write request payload. */
+export const terminalWriteRequestSchema = z.object({
+  sessionId: sessionIdSchema,
+  terminalId: z.string().min(1),
+  text: z.string(),
+}) satisfies z.ZodType<Wire<RequestPayload<'terminal.write'>>>
+
+/** terminal.write response value. */
+export const terminalWriteValueSchema = z.object({
+  delivered: z.literal(true),
+}) satisfies z.ZodType<Wire<ResponseValue<'terminal.write'>>>
+
+/** terminal.resize request payload. */
+export const terminalResizeRequestSchema = z.object({
+  sessionId: sessionIdSchema,
+  terminalId: z.string().min(1),
+  rows: z.number().int().positive(),
+  cols: z.number().int().positive(),
+}) satisfies z.ZodType<Wire<RequestPayload<'terminal.resize'>>>
+
+/** terminal.resize response value. */
+export const terminalResizeValueSchema = z.object({
+  rows: z.number().int().positive(),
+  cols: z.number().int().positive(),
+}) satisfies z.ZodType<Wire<ResponseValue<'terminal.resize'>>>
+
 /** terminal.send request payload. */
 export const terminalSendRequestSchema = z.object({
   sessionId: sessionIdSchema,

@@ -124,6 +124,22 @@ export interface TerminalReadResult {
   truncated: boolean
 }
 
+/** Request for the interactive raw-output tail (the panel's poll). */
+export interface TerminalReadRawRequest {
+  /** Absolute byte offset the caller has already rendered; the tail starts there. */
+  offset: number
+}
+
+/** Raw terminal output page, retaining the control sequences the line scrollback strips. */
+export interface TerminalReadRawResult {
+  /** Raw bytes since the requested offset, as UTF-8 text (escape sequences intact). */
+  text: string
+  /** New total byte offset; equals `offset + text.length` when nothing was pruned. */
+  next: number
+  /** True when the requested offset predates the retained tail and `text` restarts it. */
+  truncated: boolean
+}
+
 /** Result of delivering a signal to a verified foreground process group. */
 export interface TerminalSignalResult {
   /** True only after the backend delivered the signal. */
@@ -156,6 +172,12 @@ export interface TerminalBackendSession {
   startSend(request: TerminalSendRequest): TerminalSendOperation
   /** Read one bounded page from retained scrollback. */
   read(request: TerminalReadRequest): TerminalReadResult
+  /** Read the interactive raw-output tail (control sequences intact). */
+  readRaw(request: TerminalReadRawRequest): TerminalReadRawResult
+  /** Write text without waiting for a settle (interactive panel input). */
+  write(text: string): Promise<void>
+  /** Resize the PTY viewport. */
+  resize(rows: number, cols: number): Promise<void>
   /** Signal the verified foreground process group. */
   signal(signal: TerminalSignal): Promise<TerminalSignalResult>
   /** Observe top-level process status. */

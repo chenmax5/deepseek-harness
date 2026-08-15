@@ -310,6 +310,15 @@ export class E2BTerminalHandle implements SubprocessTerminalHandle {
     })
   }
 
+  /**
+   * The E2B PTY API exposes no viewport resize; the remote shell keeps the
+   * spawn-time size while the panel tracks its own dimensions.
+   * @inheritdoc
+   */
+  resize(_rows: number, _cols: number): Promise<void> {
+    return Promise.resolve()
+  }
+
   /** @inheritdoc */
   inspectForeground(): Promise<SubprocessTerminalForeground | undefined> {
     return this.trackOperation(signal => this.inspectForegroundOnce(signal))

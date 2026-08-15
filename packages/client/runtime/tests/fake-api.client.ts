@@ -180,7 +180,6 @@ export class FakeApiClient implements IApiClient {
     listDirectory: (payload: unknown) => this.record('host.listDirectory', payload, this.onListDirectory(payload)),
     createDirectory: (payload: unknown) => this.record('host.createDirectory', payload, this.onCreateDirectory(payload)),
     openPath: (payload: unknown) => this.record('host.openPath', payload, this.onOpenPath(payload)),
-    openTerminal: (payload: unknown) => this.record('host.openTerminal', payload, Promise.resolve(ok({ opened: true }))),
     applyPatch: (payload: unknown) => this.record('host.applyPatch', payload, Promise.resolve(ok({ path: '/f/patched' }))),
     search: (payload: unknown) => this.record('host.search', payload, Promise.resolve(ok({ items: [], truncated: false }))),
     readFile: (payload: unknown) => this.record('host.readFile', payload, Promise.resolve(ok({ path: '/f/a.txt', content: '' }))),
@@ -222,7 +221,16 @@ export class FakeApiClient implements IApiClient {
   readonly terminal: IApiClient['terminal'] = {
     open: (payload: unknown) => this.record('terminal.open', payload, this.onTerminalOpen(payload)),
     read: (payload: unknown) => this.record('terminal.read', payload, this.onTerminalRead(payload)),
+    readRaw: (payload: unknown) => this.record('terminal.readRaw', payload, Promise.resolve(ok({
+      text: '', next: 0, truncated: false,
+    }))),
     send: (payload: unknown) => this.record('terminal.send', payload, this.onTerminalSend(payload)),
+    write: (payload: unknown) => this.record('terminal.write', payload, Promise.resolve(ok({
+      delivered: true as const,
+    }))),
+    resize: (payload: unknown) => this.record('terminal.resize', payload, Promise.resolve(ok({
+      rows: 24, cols: 80,
+    }))),
     signal: (payload: unknown) => this.record('terminal.signal', payload, this.onTerminalSignal(payload)),
     close: (payload: unknown) => this.record('terminal.close', payload, this.onTerminalClose(payload)),
     list: (payload: unknown) => this.record('terminal.list', payload, this.onTerminalList(payload)),

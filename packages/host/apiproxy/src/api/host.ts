@@ -95,19 +95,6 @@ export interface HostApi {  /**
   ): Promise<RpcResponse<{ opened: true }>>
 
   /**
-   * Open a visible native terminal at one session's project cwd, like an
-   * IDE's "open in external terminal": Windows Terminal (falling back to a
-   * visible PowerShell), Terminal.app on macOS, x-terminal-emulator on
-   * desktop Linux. The session id resolves host-side to the recorded header
-   * cwd, so no path crosses the wire. Privileged (loopback-pinned) like
-   * `host.openPath`.
-   */
-  openTerminal(
-    request: RpcRequest<{ sessionId: SessionId }>,
-    signal: AbortSignal,
-  ): Promise<RpcResponse<{ opened: true }>>
-
-  /**
    * Apply or revert one diff hunk the write/edit tools emitted, on the file
    * it already touched. This is the diff-review write path: the operator's
    * explicit accept/reject in the UI is the authorization, so the host

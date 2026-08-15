@@ -45,6 +45,7 @@ class FakeTerminal implements SubprocessTerminalHandle {
   pid = 123
   readonly output = new PassThrough()
   readonly writes: string[] = []
+  readonly resizes: Array<[number, number]> = []
   readonly kills: string[] = []
   readonly outcome = Promise.withResolvers<SubprocessOutcome>()
   readonly done = this.outcome.promise
@@ -84,6 +85,10 @@ class FakeTerminal implements SubprocessTerminalHandle {
   async write(data: string): Promise<void> {
     if (this.throwWrite) throw new Error('write failed')
     this.writes.push(data)
+  }
+
+  async resize(rows: number, cols: number): Promise<void> {
+    this.resizes.push([rows, cols])
   }
 
   async inspectForeground() {
@@ -131,7 +136,7 @@ function makeSession(
 function config(overrides: Partial<ResolvedConfig> = {}): ResolvedConfig {
   return {
     backendType: 'shell', shellPath: '/bin/bash', shellArgs: [], rows: 24, cols: 80,
-    scrollbackLines: 10, scrollbackMaxBytes: 128, maxReadBytes: 64,
+    scrollbackLines: 10, scrollbackMaxBytes: 128, rawTailMaxBytes: 128, maxReadBytes: 64,
     pollIntervalMs: 10, exactProbeAfterMs: 20, idleSilenceMs: 50, handoffGraceMs: 10, timeoutMs: 100,
     disposeGraceMs: 20,
     ...overrides,
@@ -1290,6 +1295,51 @@ describe('LocalPtySession bounds, signals, and teardown', () => {
     termination.resolve(undefined)
     await closing
     expect((await operation.done).waitReason).toBe('session_exit')
+  })
+
+  describe('interactive raw surface (panel)', () => {
+    it('serves the raw output tail with byte offsets and empty deltas', () => {
+      const terminal = new FakeTerminal()
+      const session = makeSession(terminal, new FakeInspector(), config())
+      terminal.emitData('one')
+      terminal.emitData('\x1b[31mtwo\x1b[0m')
+      const first = session.readRaw({ offset: 0 })
+      expect(first).toEqual({ text: 'one\x1b[31mtwo\x1b[0m', next: 15, truncated: false })
+      expect(session.readRaw({ offset: first.next })).toEqual({ text: '', next: 15, truncated: false })
+      terminal.emitData('three')
+      expect(session.readRaw({ offset: 15 })).toEqual({ text: 'three', next: 20, truncated: false })
+    })
+
+    it('restarts at the retained tail when the requested offset was pruned', () => {
+      const terminal = new FakeTerminal()
+      const session = makeSession(terminal, new FakeInspector(), config({ rawTailMaxBytes: 8 }))
+      terminal.emitData('0123456789')
+      const result = session.readRaw({ offset: 0 })
+      expect(result).toEqual({ text: '23456789', next: 10, truncated: true })
+    })
+
+    it('rejects a negative raw read offset', () => {
+      const terminal = new FakeTerminal()
+      const session = makeSession(terminal, new FakeInspector(), config())
+      expect(() => session.readRaw({ offset: -1 })).toThrow('non-negative safe integer')
+    })
+
+    it('forwards interactive writes and viewport resizes', async () => {
+      const terminal = new FakeTerminal()
+      const session = makeSession(terminal, new FakeInspector(), config())
+      await session.write('ls\r')
+      expect(terminal.writes).toEqual(['ls\r'])
+      await session.resize(24, 100)
+      expect(terminal.resizes).toEqual([[24, 100]])
+    })
+
+    it('rejects writes and resizes after the session starts closing', async () => {
+      const terminal = new FakeTerminal()
+      const session = makeSession(terminal, new FakeInspector(), config())
+      session.close('test')
+      await expect(session.write('x')).rejects.toThrow('closing')
+      await expect(session.resize(24, 80)).rejects.toThrow('closing')
+    })
   })
 
 })

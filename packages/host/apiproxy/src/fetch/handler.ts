@@ -31,14 +31,14 @@ import {
 } from '../api/sessions.schema.ts'
 import {
   hostApplyPatchRequestSchema, hostCreateDirectoryRequestSchema, hostDescribeRequestSchema,
-  hostFileRequestSchema, hostListDirectoryRequestSchema, hostOpenPathRequestSchema,
-  hostOpenTerminalRequestSchema, hostSearchRequestSchema,
+  hostFileRequestSchema, hostListDirectoryRequestSchema, hostOpenPathRequestSchema, hostSearchRequestSchema,
   hostWriteFileRequestSchema, hostSetStagedWritesRequestSchema,
   hostPickDirectoryRequestSchema,
 } from '../api/host.schema.ts'
 import {
   terminalCloseRequestSchema, terminalListRequestSchema, terminalOpenRequestSchema,
-  terminalReadRequestSchema, terminalSendRequestSchema, terminalSignalRequestSchema,
+  terminalReadRawRequestSchema, terminalReadRequestSchema, terminalResizeRequestSchema,
+  terminalSendRequestSchema, terminalSignalRequestSchema, terminalWriteRequestSchema,
 } from '../api/terminal.schema.ts'
 import {
   workspaceArchiveSessionRequestSchema,
@@ -115,7 +115,6 @@ const UNARY_ROUTES: UnaryRoutes = {
   'host.listDirectory': { schema: hostListDirectoryRequestSchema, invoke: (api, r, signal) => api.host.listDirectory(r, signal) },
   'host.createDirectory': { schema: hostCreateDirectoryRequestSchema, invoke: (api, r) => api.host.createDirectory(r) },
   'host.openPath': { schema: hostOpenPathRequestSchema, invoke: (api, r, signal) => api.host.openPath(r, signal) },
-  'host.openTerminal': { schema: hostOpenTerminalRequestSchema, invoke: (api, r, signal) => api.host.openTerminal(r, signal) },
   'host.applyPatch': { schema: hostApplyPatchRequestSchema, invoke: (api, r, signal) => api.host.applyPatch(r, signal) },
   'host.search': { schema: hostSearchRequestSchema, invoke: (api, r, signal) => api.host.search(r, signal) },
   'host.readFile': { schema: hostFileRequestSchema, invoke: (api, r, signal) => api.host.readFile(r, signal) },
@@ -124,7 +123,10 @@ const UNARY_ROUTES: UnaryRoutes = {
   'host.listFiles': { schema: hostFileRequestSchema, invoke: (api, r, signal) => api.host.listFiles(r, signal) },
   'terminal.open': { schema: terminalOpenRequestSchema, invoke: (api, r, signal) => api.terminal.open(r, signal) },
   'terminal.read': { schema: terminalReadRequestSchema, invoke: (api, r, signal) => api.terminal.read(r, signal) },
+  'terminal.readRaw': { schema: terminalReadRawRequestSchema, invoke: (api, r, signal) => api.terminal.readRaw(r, signal) },
   'terminal.send': { schema: terminalSendRequestSchema, invoke: (api, r, signal) => api.terminal.send(r, signal) },
+  'terminal.write': { schema: terminalWriteRequestSchema, invoke: (api, r, signal) => api.terminal.write(r, signal) },
+  'terminal.resize': { schema: terminalResizeRequestSchema, invoke: (api, r, signal) => api.terminal.resize(r, signal) },
   'terminal.signal': { schema: terminalSignalRequestSchema, invoke: (api, r, signal) => api.terminal.signal(r, signal) },
   'terminal.close': { schema: terminalCloseRequestSchema, invoke: (api, r, signal) => api.terminal.close(r, signal) },
   'terminal.list': { schema: terminalListRequestSchema, invoke: (api, r, signal) => api.terminal.list(r, signal) },

@@ -59,6 +59,16 @@ function fakeTerminals() {
         calls.push(`read:${id}`)
         return { text: 'hi\n', totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: false }
       },
+      readRaw(_owner: Agent, id: string, _request: { offset: number }) {
+        calls.push(`readRaw:${id}`)
+        return { text: 'raw\n', next: 4, truncated: false }
+      },
+      async write(_owner: Agent, id: string, text: string) {
+        calls.push(`write:${id}:${text}`)
+      },
+      async resize(_owner: Agent, id: string, rows: number, cols: number) {
+        calls.push(`resize:${id}:${rows}x${cols}`)
+      },
       startSend(_owner: Agent, id: string, request: { text: string; submit?: boolean; signal?: AbortSignal }) {
         calls.push(`send:${id}:${request.text}`)
         return {
@@ -143,5 +153,17 @@ describe('terminal domain', () => {
     const list = await api.terminal.list(request({ sessionId: SESSION }), new AbortController().signal)
     expect(okValue(list)).toEqual({ items: [{ sessionId: 'pty-1', type: 'shell', status: { kind: 'running' } }] })
     expect(calls).toEqual(['read:pty-1', 'send:pty-1:ls', 'signal:pty-1:SIGINT', 'kill:pty-1', 'list'])
+  })
+
+  it('maps readRaw/write/resize onto the service', async () => {
+    const { service, calls } = fakeTerminals()
+    const api = await harness(service)
+    const raw = await api.terminal.readRaw(request({ sessionId: SESSION, terminalId: 'pty-1', offset: 0 }), new AbortController().signal)
+    expect(okValue(raw)).toEqual({ text: 'raw\n', next: 4, truncated: false })
+    const write = await api.terminal.write(request({ sessionId: SESSION, terminalId: 'pty-1', text: 'ls\r' }), new AbortController().signal)
+    expect(okValue(write)).toEqual({ delivered: true })
+    const resize = await api.terminal.resize(request({ sessionId: SESSION, terminalId: 'pty-1', rows: 24, cols: 100 }), new AbortController().signal)
+    expect(okValue(resize)).toEqual({ rows: 24, cols: 100 })
+    expect(calls).toEqual(['readRaw:pty-1', 'write:pty-1:ls\r', 'resize:pty-1:24x100'])
   })
 })

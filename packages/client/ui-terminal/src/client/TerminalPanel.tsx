@@ -1,9 +1,10 @@
-// Persistent-PTY terminal panel: a conversation view tab listing the session's
-// terminals with an xterm.js surface for the active one. Output rides a read
-// poll (the terminal registry is pull-based; the model tools read the same
-// scrollback), input goes through terminal.send which waits on the operation's
-// settle (prompt / silence / timeout) like the model tools. The owner is the
-// session's live agent, so panel terminals close with the session.
+// VS Code-style integrated terminal panel: a conversation view tab listing the
+// session's terminals with an xterm.js surface for the active one. Output is
+// the RAW PTY stream (escape sequences intact, so full-screen programs render)
+// pulled through terminal.readRaw; input forwards every keystroke immediately
+// through terminal.write; the viewport follows the panel through
+// terminal.resize. The owner is the session's live agent, so panel terminals
+// close with the session.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Terminal } from 'xterm'
@@ -16,31 +17,30 @@ import css from './TerminalPanel.module.css'
 export interface TerminalViewInjected {
   api: TerminalApiFace
   sessionId: SessionId
-  /** Open a visible native terminal at the session's project cwd (host.openTerminal). */
-  openSystemTerminal(): Promise<void>
 }
 
 /** Full panel props: the injected face and the `terminal` locale seat. */
 export type TerminalPanelProps = TerminalViewInjected & PropsLocale<'terminal'>
 
-/** Output poll cadence (ms). The registry is pull-based; this bounds latency. */
-const POLL_MS = 300
-/** Scrollback page size per poll (the registry caps anyway). */
-const POLL_COUNT = 500
+/** Raw-output poll cadence (ms). The registry is pull-based; this bounds latency. */
+const POLL_MS = 100
+/** Monospace cell metrics mirroring TerminalPanel.module.css (13px / 1.15). */
+const CELL_WIDTH = 8
+const CELL_HEIGHT = 15
 
 /**
  * The terminal panel component.
  * @param props - api face, session id, and the locale seat.
  */
-export function TerminalPanel({ api, sessionId, t, openSystemTerminal }: TerminalPanelProps) {
+export function TerminalPanel({ api, sessionId, t }: TerminalPanelProps) {
   const [terminals, setTerminals] = useState<readonly TerminalSnapshotWire[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
-  const lineRef = useRef('')
-  const seenRef = useRef(0)
+  const activeRef = useRef<string | null>(null)
+  const seenOffsetRef = useRef(0)
 
   const refresh = useCallback(async (): Promise<void> => {
     const response = await api.list({ sessionId })
@@ -74,62 +74,80 @@ export function TerminalPanel({ api, sessionId, t, openSystemTerminal }: Termina
     }
   }, [api, sessionId, terminals.length, refresh])
 
-  // Mount the xterm surface for the active terminal; input lines buffer and
-  // submit on Enter through terminal.send.
+  /** Fit the xterm viewport to the host element; onResize pushes the PTY the same size. */
+  const fit = useCallback((term: Terminal): void => {
+    const host = hostRef.current
+    if (host === null) return
+    const cols = Math.max(2, Math.floor(host.clientWidth / CELL_WIDTH))
+    const rows = Math.max(2, Math.floor(host.clientHeight / CELL_HEIGHT))
+    if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows)
+  }, [])
+
+  // Mount the xterm surface for the active terminal. Every keystroke forwards
+  // to the PTY immediately (no line buffering); the onResize handler pushes
+  // the PTY the same viewport the fit computed. Fitting is one-shot on mount
+  // plus window resizes — a ResizeObserver on the host would re-fire as the
+  // terminal's own layout settles and feed a feedback loop.
   useEffect(() => {
     if (activeId === null || hostRef.current === null) return
-    const term = new Terminal({ convertEol: true })
+    activeRef.current = activeId
+    seenOffsetRef.current = 0
+    const term = new Terminal({ convertEol: true, scrollback: 5000 })
     termRef.current = term
-    seenRef.current = 0
     term.open(hostRef.current)
     term.onData((data) => {
-      if (data === '\r') {
-        const line = lineRef.current
-        lineRef.current = ''
-        void api.send({ sessionId, terminalId: activeId, text: line, submit: true })
-          .then((response) => {
-            if (!response.result.ok) setError(response.result.error.message)
-          })
-          .catch((cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)) })
-      } else if (data === '\x7f') {
-        lineRef.current = lineRef.current.slice(0, -1)
-      } else if (data >= ' ' || data === '\t') {
-        lineRef.current += data
-      }
+      const id = activeRef.current
+      if (id === null) return
+      api.write({ sessionId, terminalId: id, text: data })
+        .then((response) => {
+          if (!response.result.ok) setError(response.result.error.message)
+        })
+        .catch((cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)) })
     })
+    term.onResize(({ cols, rows }) => {
+      const id = activeRef.current
+      if (id === null) return
+      api.resize({ sessionId, terminalId: id, rows, cols })
+        .then((response) => {
+          if (!response.result.ok) setError(response.result.error.message)
+        })
+        .catch((cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)) })
+    })
+    const raf = requestAnimationFrame(() => { fit(term) })
+    const onWindowResize = (): void => { fit(term) }
+    window.addEventListener('resize', onWindowResize)
     return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onWindowResize)
       term.dispose()
       termRef.current = null
+      activeRef.current = null
     }
-  }, [activeId, api, sessionId])
+  }, [activeId, api, sessionId, fit])
 
-  // Poll the active terminal's scrollback and append unseen output.
+  // Poll the raw output tail and write deltas into xterm (full emulation).
   useEffect(() => {
     if (activeId === null) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const tick = async (): Promise<void> => {
-      // The first-line guard stops post-unmount ticks (the cleanup flips
-      // `stopped` before clearing the timer); later checks are deliberately
-      // absent — after the await the component may be gone, and the guard
-      // above is the only one oxlint can prove.
       if (stopped) return
       try {
-        const response = await api.read({ sessionId, terminalId: activeId, offset: 0, count: POLL_COUNT })
+        const response = await api.readRaw({
+          sessionId, terminalId: activeId, offset: seenOffsetRef.current,
+        })
         if (response.result.ok) {
-          const { text } = response.result.value
+          const { text, next, truncated } = response.result.value
           const term = termRef.current
           if (term !== null && text.length > 0) {
-            if (text.length >= seenRef.current) {
-              const delta = text.slice(seenRef.current)
-              if (delta.length > 0) term.write(delta)
-            } else {
-              // The scrollback rotated (truncated from the front): redraw.
+            if (truncated) {
+              // The tail pruned bytes the panel never saw: redraw from scratch.
+              term.clear()
               term.write('\x1b[2J\x1b[H')
-              term.write(text)
             }
+            term.write(text)
           }
-          seenRef.current = text.length
+          seenOffsetRef.current = next
         }
       } catch (cause: unknown) {
         setError(cause instanceof Error ? cause.message : String(cause))
@@ -153,25 +171,13 @@ export function TerminalPanel({ api, sessionId, t, openSystemTerminal }: Termina
       }
       if (activeId === terminalId) {
         setActiveId(null)
-        seenRef.current = 0
+        seenOffsetRef.current = 0
       }
       await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
   }, [api, sessionId, activeId, refresh])
-
-  // Open the OS's own terminal at the session project directory — the escape
-  // hatch for everything the line-oriented in-app panel cannot do (full-screen
-  // programs, signals, real history).
-  const openInSystemTerminal = useCallback(async (): Promise<void> => {
-    setError(null)
-    try {
-      await openSystemTerminal()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }
-  }, [openSystemTerminal])
 
   return (
     <div className={css.panel}>
@@ -204,13 +210,6 @@ export function TerminalPanel({ api, sessionId, t, openSystemTerminal }: Termina
           onClick={() => { void openTerminal() }}
         >
           {t('panel.open')}
-        </button>
-        <button
-          type="button"
-          className={css.systemButton}
-          onClick={() => { void openInSystemTerminal() }}
-        >
-          {t('panel.system')}
         </button>
       </div>
       {activeId === null

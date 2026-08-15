@@ -245,6 +245,12 @@ export interface SubprocessTerminalHandle {
    */
   write(data: string): Promise<void>
   /**
+   * Resize the terminal viewport.
+   * @param rows - new row count.
+   * @param cols - new column count.
+   */
+  resize(rows: number, cols: number): Promise<void>
+  /**
    * Inspect the current foreground process group.
    * @returns its id and input-wait fact, or undefined when no foreground group can be resolved.
    */

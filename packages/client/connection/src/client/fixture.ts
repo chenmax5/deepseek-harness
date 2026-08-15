@@ -1585,13 +1585,16 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
   // chrome's staged-mode toggle).
   const stagedWritesSwitches: Array<{ sessionId: SessionId; enabled: boolean }> = []
   // Fixture UI terminals (the keyless lane's PTY stand-in): one record per
-  // open with an append-only output buffer the read/send handlers serve.
+  // open with an append-only output buffer the read/send handlers serve and a
+  // raw buffer + pending line the write/readRaw panel path echoes.
   const uiTerminals: Array<{
     sessionId: string
     name?: string
     type: string
     status: { kind: 'running' }
     output: string
+    raw: string
+    pendingLine: string
   }> = []
   let nextTerminal = 0
   // host.search requests recorded by the keyless lane (the codebase @
@@ -2648,7 +2651,6 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         return ok(request, { path: target })
       },
       openPath: request => ok(request, { opened: true as const }),
-      openTerminal: request => ok(request, { opened: true as const }),
       // The keyless lane records patch applications so tests can assert the
       // review flow reached the host; the file itself is fixture data with no
       // backing store, so the outcome mirrors the hunk's path.
@@ -2728,7 +2730,12 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           status: { kind: 'running' as const },
           ...request.payload.name !== undefined ? { name: request.payload.name } : {},
         }
-        uiTerminals.push({ ...terminal, output: 'fixture shell ready\n' })
+        uiTerminals.push({
+          ...terminal,
+          output: 'fixture shell ready\n',
+          raw: 'fixture shell ready\n',
+          pendingLine: '',
+        })
         return ok(request, { ...terminal, motd: 'fixture shell ready\n' })
       },
       read: (request) => {
@@ -2749,6 +2756,45 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           truncated: false,
         })
       },
+      readRaw: (request) => {
+        const record = uiTerminals.find(t => t.sessionId === request.payload.terminalId)
+        if (record === undefined) {
+          return err(request, {
+            code: 'internal',
+            message: `no fixture terminal ${request.payload.terminalId}`,
+            details: {},
+          })
+        }
+        const offset = request.payload.offset
+        const truncated = offset < 0 || offset > record.raw.length
+        return ok(request, {
+          text: truncated ? record.raw : record.raw.slice(offset),
+          next: record.raw.length,
+          truncated,
+        })
+      },
+      write: (request) => {
+        const record = uiTerminals.find(t => t.sessionId === request.payload.terminalId)
+        if (record === undefined) {
+          return err(request, {
+            code: 'internal',
+            message: `no fixture terminal ${request.payload.terminalId}`,
+            details: {},
+          })
+        }
+        const text = request.payload.text
+        if (text === '\r') {
+          // Enter: echo the accumulated line like a real shell's echo.
+          const line = record.pendingLine
+          record.pendingLine = ''
+          record.raw += `\r\n$ echo: ${line}\r\nfixture$ `
+        } else {
+          record.pendingLine += text
+          record.raw += text
+        }
+        return ok(request, { delivered: true as const })
+      },
+      resize: request => ok(request, { rows: request.payload.rows, cols: request.payload.cols }),
       send: (request) => {
         const record = uiTerminals.find(t => t.sessionId === request.payload.terminalId)
         if (record === undefined) {
@@ -2776,7 +2822,7 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         return ok(request, { sessionId: request.payload.terminalId, outcome: 'closed' as const })
       },
       list: request => ok(request, {
-        items: uiTerminals.map(({ output: _output, ...row }) => row),
+        items: uiTerminals.map(({ output: _output, raw: _raw, pendingLine: _pending, ...row }) => row),
       }),
     },
     workspace: {
@@ -3314,7 +3360,6 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'host.listDirectory': return this.api.host.listDirectory(request, new AbortController().signal)
       case 'host.createDirectory': return this.api.host.createDirectory(request)
       case 'host.openPath': return this.api.host.openPath(request, new AbortController().signal)
-      case 'host.openTerminal': return this.api.host.openTerminal(request, new AbortController().signal)
       case 'host.applyPatch': return this.api.host.applyPatch(request, signal)
       case 'host.search': return this.api.host.search(request, signal)
       case 'host.readFile': return this.api.host.readFile(request, signal)
@@ -3323,7 +3368,10 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'host.setStagedWrites': return this.api.host.setStagedWrites(request)
       case 'terminal.open': return this.api.terminal.open(request, new AbortController().signal)
       case 'terminal.read': return this.api.terminal.read(request, signal)
+      case 'terminal.readRaw': return this.api.terminal.readRaw(request, signal)
       case 'terminal.send': return this.api.terminal.send(request, signal)
+      case 'terminal.write': return this.api.terminal.write(request, signal)
+      case 'terminal.resize': return this.api.terminal.resize(request, signal)
       case 'terminal.signal': return this.api.terminal.signal(request, signal)
       case 'terminal.close': return this.api.terminal.close(request, signal)
       case 'terminal.list': return this.api.terminal.list(request, signal)

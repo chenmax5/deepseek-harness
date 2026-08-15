@@ -110,7 +110,7 @@ import {
   hasApiRemoteSubagentOwner,
   inspectApiRemoteSession,
 } from '@deepseek-ai/dsh-api-remotes'
-import { canOpenNativePath, openNativePath, openNativeTerminal, openNativeTextFile } from './native-path-opener.ts'
+import { canOpenNativePath, openNativePath, openNativeTextFile } from './native-path-opener.ts'
 
 /** Page size when history is called without maxMessages. */
 const DEFAULT_MAX_MESSAGES = 50
@@ -667,8 +667,6 @@ export interface ApiProxyDefaults {
   cwd: string
   /** Native open-with-default-application; injectable for carrier tests. */
   openPath?: (path: string, signal: AbortSignal) => Promise<void>
-  /** Native visible-terminal opener at a directory; injectable for carrier tests. */
-  openTerminal?: (path: string, signal: AbortSignal) => Promise<void>
   /** Native text-editor handoff; injectable for settings-document tests. */
   openTextFile?: (path: string, signal: AbortSignal) => Promise<void>
   /** Validated DEFLATE level for session-log ZIP entries; defaults to 6. */
@@ -3025,39 +3023,6 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return openPath(request, request.payload.path, signal)
       },
 
-      async openTerminal(request, signal) {
-        // A visible native terminal at the session's project cwd, like an
-        // IDE's "open in external terminal". The session id resolves host-side
-        // so no path crosses the wire; the opener is the shell-free native
-        // runner family, spawning a VISIBLE console (the window is the point).
-        const session = ctx.sessions.get(request.payload.sessionId)
-        if (session === undefined) {
-          return err(request, {
-            code: 'session-not-found',
-            message: `session "${request.payload.sessionId}" not found (not attached)`,
-            details: { sessionId: request.payload.sessionId },
-          })
-        }
-        if (session.header.cwd === undefined) {
-          return err(request, {
-            code: 'internal',
-            message: `session "${request.payload.sessionId}" has no project cwd`,
-            details: { sessionId: request.payload.sessionId },
-          })
-        }
-        try {
-          const open = defaults.openTerminal ?? openNativeTerminal
-          await open(session.header.cwd, signal)
-          return ok(request, { opened: true })
-        } catch (error) {
-          return err(request, {
-            code: 'internal',
-            message: `native terminal open failed: ${error instanceof Error ? error.message : String(error)}`,
-            details: { sessionId: request.payload.sessionId },
-          })
-        }
-      },
-
       async applyPatch(request, signal) {
         // Optional composition: the fs group's patch service (mounted by the
         // base bundle) backs the diff-review write path. Absent, the method
@@ -3303,6 +3268,102 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             message: `terminal read failed: ${error instanceof Error ? error.message : String(error)}`,
             details: {},
           }))
+        }
+      },
+
+      async readRaw(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.readRaw needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          const result = terminals.readRaw(
+            agent,
+            TerminalSessionId(request.payload.terminalId),
+            { offset: request.payload.offset },
+          )
+          return Promise.resolve(ok(request, result))
+        } catch (error: unknown) {
+          return Promise.resolve(err(request, {
+            code: 'internal',
+            message: `terminal readRaw failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          }))
+        }
+      },
+
+      async write(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.write needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          await terminals.write(agent, TerminalSessionId(request.payload.terminalId), request.payload.text)
+          return ok(request, { delivered: true as const })
+        } catch (error: unknown) {
+          return err(request, {
+            code: 'internal',
+            message: `terminal write failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
+        }
+      },
+
+      async resize(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.resize needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          await terminals.resize(
+            agent,
+            TerminalSessionId(request.payload.terminalId),
+            request.payload.rows,
+            request.payload.cols,
+          )
+          return ok(request, { rows: request.payload.rows, cols: request.payload.cols })
+        } catch (error: unknown) {
+          return err(request, {
+            code: 'internal',
+            message: `terminal resize failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
         }
       },
 

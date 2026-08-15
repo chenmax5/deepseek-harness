@@ -42,33 +42,3 @@ export const runNativeCommand: NativeCommandRunner = (command, args, signal) =>
       },
     )
   })
-
-/**
- * Run a host command with a VISIBLE console on Windows. The one consumer is
- * the native-terminal opener, whose entire point is the window the spawned
- * console app shows; the ordinary native runner hides it (windowsHide).
- * @param command - executable path or PATH name.
- * @param args - argv (never a shell string).
- * @param signal - caller/connection lifetime; abort terminates the child.
- * @returns captured stdout/stderr on exit 0.
- */
-export const runNativeVisibleCommand: NativeCommandRunner = (command, args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      command,
-      [...args],
-      { encoding: 'utf8', signal, windowsHide: false },
-      (error, stdout, stderr) => {
-        if (error !== null) {
-          const failure = Object.assign(new Error(error.message, { cause: error }), {
-            code: error.code,
-            stdout,
-            stderr,
-          })
-          reject(failure)
-          return
-        }
-        resolve({ stdout, stderr })
-      },
-    )
-  })

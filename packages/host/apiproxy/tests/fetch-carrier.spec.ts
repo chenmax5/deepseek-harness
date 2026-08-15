@@ -159,9 +159,6 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async openPath(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
       },
-      async openTerminal(request) {
-        return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
-      },
       async applyPatch(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w/a.txt' } } }
       },
@@ -188,8 +185,17 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async read(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false } } }
       },
+      async readRaw(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { text: '', next: 0, truncated: false } } }
+      },
       async send(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { sessionId: 'pty-1', viewport: '', waitReason: 'stdin_read', sessionStatus: { kind: 'running' } } } }
+      },
+      async write(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { delivered: true as const } } }
+      },
+      async resize(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { rows: request.payload.rows, cols: request.payload.cols } } }
       },
       async signal(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { delivered: true as const, targetPgid: 1 } } }
@@ -462,18 +468,6 @@ describe('unary round trip (handler ⇄ client, no network)', () => {
     }
     const response = await client(api).host.openPath({ path: '/tmp/a.txt' })
     expect(opened).toBe('/tmp/a.txt')
-    expect(response.result).toEqual({ ok: true, value: { opened: true } })
-  })
-
-  it('round-trips host.openTerminal through the wire form', async () => {
-    const api = fakeApi()
-    let sessionId: unknown
-    api.host.openTerminal = async (request) => {
-      sessionId = request.payload.sessionId
-      return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
-    }
-    const response = await client(api).host.openTerminal({ sessionId: 's-1' as never })
-    expect(sessionId).toBe('s-1')
     expect(response.result).toEqual({ ok: true, value: { opened: true } })
   })
 

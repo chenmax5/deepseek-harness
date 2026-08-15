@@ -146,7 +146,6 @@ export class FakeApiClient implements IApiClient {
     listDirectory: payload => this.record('host.listDirectory', payload, this.onListDirectory(payload)),
     createDirectory: payload => this.record('host.createDirectory', payload, this.onCreateDirectory(payload)),
     openPath: payload => this.record('host.openPath', payload, this.onOpenPath(payload)),
-    openTerminal: payload => this.record('host.openTerminal', payload, Promise.resolve(ok({ opened: true }))),
     applyPatch: payload => this.record('host.applyPatch', payload, Promise.resolve(ok({ path: '/f/patched' }))),
     search: payload => this.record('host.search', payload, Promise.resolve(ok({ items: [], truncated: false }))),
     readFile: payload => this.record('host.readFile', payload, Promise.resolve(ok({ path: '/f/a.txt', content: '' }))),
@@ -162,9 +161,18 @@ export class FakeApiClient implements IApiClient {
     read: payload => this.record('terminal.read', payload, Promise.resolve(ok({
       text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false,
     }))),
+    readRaw: payload => this.record('terminal.readRaw', payload, Promise.resolve(ok({
+      text: '', next: 0, truncated: false,
+    }))),
     send: payload => this.record('terminal.send', payload, Promise.resolve(ok({
       sessionId: 'pty-1', viewport: '', waitReason: 'timeout' as const,
       sessionStatus: { kind: 'running' as const },
+    }))),
+    write: payload => this.record('terminal.write', payload, Promise.resolve(ok({
+      delivered: true as const,
+    }))),
+    resize: payload => this.record('terminal.resize', payload, Promise.resolve(ok({
+      rows: 24, cols: 80,
     }))),
     signal: payload => this.record('terminal.signal', payload, Promise.resolve(ok({
       delivered: true as const, targetPgid: 0,
