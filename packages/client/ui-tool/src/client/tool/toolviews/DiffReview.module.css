@@ -1,0 +1,76 @@
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.reviewHunk {
+  border: 1px solid var(--color-border, #333);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.reviewBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--color-surface, #1b1e27) 60%, transparent);
+  border-bottom: 1px solid var(--color-border, #333);
+}
+
+.reviewPath {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--color-text-secondary, #999);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reviewActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.reviewButton {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border, #333);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text, #eee);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reviewButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.reviewReject {
+  border-color: color-mix(in srgb, var(--color-danger, #e5484d) 60%, var(--color-border, #333));
+}
+
+.reviewNote {
+  font-size: 12px;
+  color: var(--color-text-secondary, #999);
+}
+
+.reviewDiff {
+  padding: 4px 8px;
+}
+
+.reviewSummary {
+  font-size: 12px;
+  color: var(--color-text-secondary, #999);
+}
+
+.reviewError {
+  font-size: 12px;
+  color: var(--color-danger, #e5484d);
+}

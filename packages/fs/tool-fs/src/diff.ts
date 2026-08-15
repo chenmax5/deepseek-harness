@@ -12,12 +12,13 @@ export const DIFF_CONTEXT = 3
 
 /**
  * The `write`/`edit` tools' private `tool/result` `meta` payload: the applied
- * contextual-diff hunks. Attached opaquely (as `unknown`) on the tool result and
- * persisted with the session log — it must be JSON-serializable (the session
- * validates this at `append`), so `presentResult` reproduces the diff card on
- * replay. The producing tool owns and narrows this opaque shape.
+ * contextual-diff hunks, plus a `staged` marker when the change was held off
+ * disk pending approval. Attached opaquely (as `unknown`) on the tool result
+ * and persisted with the session log — it must be JSON-serializable (the
+ * session validates this at `append`), so `presentResult` reproduces the diff
+ * card on replay. The producing tool owns and narrows this opaque shape.
  */
-export type FsDiffMeta = { diffs: FileDiff[] }
+export type FsDiffMeta = { diffs: FileDiff[]; staged?: boolean }
 
 /**
  * Compute one {@link FileDiff} per hunk between `before` and `after`, each carrying the
@@ -76,4 +77,16 @@ export function diffsFromMeta(meta: unknown): FileDiff[] | undefined {
   const diffs = (meta as Record<string, unknown>).diffs
   if (!Array.isArray(diffs) || diffs.length === 0 || !diffs.every(isFileDiff)) return undefined
   return diffs
+}
+
+/**
+ * Narrow the staged marker from opaque result metadata. Malformed or absent
+ * markers return undefined so the review face treats the call as applied.
+ * @param meta - result metadata.
+ * @returns whether the change was staged, or undefined when unmarked.
+ */
+export function stagedFromMeta(meta: unknown): boolean | undefined {
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
+  const staged = (meta as Record<string, unknown>).staged
+  return typeof staged === 'boolean' ? staged : undefined
 }

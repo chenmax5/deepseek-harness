@@ -40,6 +40,10 @@ Field names are snake_case to match Claude Code and existing harness tool schema
 
 Canonical successes are `read` → `{ path, offset, lines: [{ number, text }], totalLines }`, `read_image` → `{ path, image: { attachmentId, mediaType, bytes, width, height, name? } }`, `write` → `{ path, operation: 'create' | 'update', before: string | null, after }`, and `edit` → `{ path, before, after }`. Native renderers preserve the line-numbered read and mutation acknowledgements below. `write`/`edit` derive replayable diff-card metadata, and `read` derives a replayable read-card window `{ path, offset, lines, totalLines, lang? }`, from these canonical values; the canonical values themselves are execution-local and are not added to `tool/result`, only the derived presentation metadata is persisted.
 
+### Staged write mode
+
+When a session's `tools.staged-writes` flag is on (see [`@deepseek-ai/dsh-fs-stage`](../fs-stage)), `write` and `edit` hold the change OFF DISK: the tool validates and resolves exactly like the direct path, computes the would-be before/after without mutating, records the hunk in `ctx.fsStage`, and returns the same result shape with `staged: true`. The model-facing text says the change is staged (awaiting operator approval), and the diff card carries the `staged` marker so a review-capable UI flips Accept to `host.applyPatch(apply)` and Reject to a discard. The sandbox policy still resolves (normal validation); the approve path is operator-authorized by design.
+
 ## The tool is the executor; policy is an event gate
 
 The tools do **not** inject a policy service or inspect any cache. Each tool resolves the path via `ctx.fs.resolve(path, { cwd, signal })` — passing the calling agent's session cwd (`exec.agent.session.header.cwd`) so a relative path resolves against the session's workspace, matching `dsh-tool-bash`, and forwarding tool cancellation through resolution (see [the per-session cwd Agent Note](../../../.agents/notes/implemented/architecture/2026-07-02-fs-per-session-cwd.md)) — then:
@@ -173,3 +177,4 @@ Append-only; newly visible content follows the reusable request prefix and does 
 - **Extension-declared media type** — the extension selects the declared type and the attachment store's magic-byte validation stays authoritative; a correctly formatted image under a wrong extension is refused with the rename remedy rather than sniffed.
 - **No inline image preview on the tool-result card** — UI surfaces render the image result generically (the durable reference, not pixels); inline rendering is deferred to the UI packages.
 - **No timeout surface** — `read`/`write`/`edit` take no timeout argument and declare no `timeout-policy` budget; cancellation rides `exec.signal` only ([provider rationale](../README.md#no-timeouts-on-file-io)).
+- **Staged mode is opt-in per session** — the `tools.staged-writes` fold defaults off, so the direct path stays byte-identical; staged writes require the base bundle's `fs-stage` service (a session that flips the flag on without it fails loud rather than falling back to a direct write).

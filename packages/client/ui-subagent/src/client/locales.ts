@@ -38,6 +38,8 @@ export const zh = {
   'readonly.title': '此子代理暂时只读',
   'readonly.oneShot.body': '一次性任务不支持后续消息，可在这里查看完整执行记录。',
   'readonly.body': '父会话当前不在线，重新打开父会话后即可继续发送消息。',
+  'view.subagents': '子代理',
+  'view.empty': '这个会话还没有子代理。',
 } as const
 
 /** English dictionary, key-identical to the Chinese source of truth. */
@@ -75,6 +77,8 @@ export const en: Record<SubagentKey, string> = {
   'readonly.title': 'This subagent is read-only for now',
   'readonly.oneShot.body': 'One-shot tasks do not accept follow-ups; review the full execution record here.',
   'readonly.body': 'The parent session is offline; reopen it to continue sending messages.',
+  'view.subagents': 'Subagents',
+  'view.empty': 'This session has no subagents yet.',
 }
 
 /** Key domain of the `subagent` namespace (zh is the source of truth). */

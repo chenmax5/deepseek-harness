@@ -427,7 +427,96 @@ abstract editText( target: FsTarget, edit: FsEditRequest, expected?: { version: 
 
 Types: [SandboxExecutionPolicy](sandbox.md)
 
-Source: [`packages/fs/fs/src/index.ts:86`](../../packages/fs/fs/src/index.ts)
+Source: [`packages/fs/fs/src/index.ts:87`](../../packages/fs/fs/src/index.ts)
+
+<a id="ctxfsfiles--fsfilesservice"></a>
+
+### `ctx.fsFiles` — `FsFilesService`
+
+The file-content service. Registered as `ctx.fsFiles`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `file-unavailable` error covers profiles without it).
+
+```ts cordis-catalog
+/**
+ * Read one file's full text.
+ * @param request - path plus optional resolution base.
+ * @param signal - caller cancellation; an abort stops the read.
+ * @returns the content, or the structured failure.
+ */
+async read(request: FsFileRequest, signal: AbortSignal): Promise<FsFileResult>
+
+/**
+ * Write one file's full text (the editor Save is the authorization).
+ * @param request - path, content, and optional resolution base.
+ * @param signal - caller cancellation; an abort stops the write.
+ * @returns the written display path, or the structured failure.
+ */
+async write(request: FsWriteFileRequest, signal: AbortSignal): Promise<FsWriteResult>
+
+/**
+ * List one directory level (files and directories, name-sorted by the seam).
+ * @param request - directory path plus optional resolution base.
+ * @param signal - caller cancellation; an abort stops the listing.
+ * @returns the bounded child rows, or the structured failure.
+ */
+async list(request: FsFileRequest, signal: AbortSignal): Promise<FsListResult>
+```
+
+Source: [`packages/fs/fs-files/src/index.ts:75`](../../packages/fs/fs-files/src/index.ts)
+
+<a id="ctxfspatch--fspatchservice"></a>
+
+### `ctx.fsPatch` — `FsPatchService`
+
+The patch service. Registered as `ctx.fsPatch`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `patch-unavailable` error covers profiles without it).
+
+```ts cordis-catalog
+/**
+ * Apply or revert one hunk on the session workspace.
+ *
+ * - `revert` (the review reject path): the file must still contain the
+ *   applied `newText`; it is replaced by `oldText`. A hunk whose
+ *   `oldText` is null created the file and is not revertible in v1 (the
+ *   fs seam has no delete).
+ * - `apply` (the staged-mode forward path): the file must contain
+ *   `oldText` (or be absent for a create), which is replaced by
+ *   `newText`.
+ *
+ * @param request - the wire payload: session id, the verbatim hunk, and the direction.
+ * @param signal - caller cancellation; an abort during a mutation aborts the provider call.
+ * @returns the structured outcome.
+ */
+async apply(request: FsPatchRequest, signal: AbortSignal): Promise<FsPatchResult>
+```
+
+Source: [`packages/fs/fs-patch/src/index.ts:74`](../../packages/fs/fs-patch/src/index.ts)
+
+<a id="ctxfssearch--fssearchservice"></a>
+
+### `ctx.fsSearch` — `FsSearchService`
+
+The workspace search service. Registered as `ctx.fsSearch`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `search-unavailable` error covers profiles without it). Read-only and stateless: every call walks the requested root afresh against the caller's signal, so a disconnect or query change aborts the walk in flight.
+
+```ts cordis-catalog
+/**
+ * Search one workspace root for file/directory matches.
+ *
+ * Matching is a case-insensitive substring check over the entry's base name
+ * and its slash-relative path; an empty query matches every visited entry
+ * (the walk's natural top-down order makes that a shallow browse). VCS
+ * metadata and `node_modules` are never visited; hidden directories are
+ * listed but not recursed. The walk examines at most {@link EXAMINED_CAP}
+ * entries and collects at most `limit` results, flagging `truncated` when
+ * either bound cut it short. An unreadable subdirectory is skipped; an
+ * unreadable root fails the search.
+ *
+ * @param request - root, query, and optional result cap.
+ * @param signal - caller cancellation; an abort stops the walk.
+ * @returns the bounded hit list, or the structured failure.
+ */
+async search(request: FsSearchRequest, signal: AbortSignal): Promise<FsSearchResult>
+```
+
+Source: [`packages/fs/fs-search/src/index.ts:75`](../../packages/fs/fs-search/src/index.ts)
 
 <a id="fs-events"></a>
 
@@ -450,7 +539,7 @@ Single-slot decision for the next FileSystem.editText. Calling `next()` yields a
 'fs/edit-intent'(target: FsTarget, actor: object | undefined, next: () => { version: FsVersion } | undefined | Promise<{ version: FsVersion } | undefined>): Promise<{ version: FsVersion } | undefined>
 ```
 
-Source: [`packages/fs/fs/src/index.ts:66`](../../packages/fs/fs/src/index.ts)
+Source: [`packages/fs/fs/src/index.ts:67`](../../packages/fs/fs/src/index.ts)
 
 <a id="fsobserved--emit"></a>
 
@@ -471,7 +560,7 @@ Record an authoritative positive or negative observation. Listeners must be sync
 'fs/observed'(target: FsTarget, observation: FsObservation, actor: object | undefined): void
 ```
 
-Source: [`packages/fs/fs/src/index.ts:76`](../../packages/fs/fs/src/index.ts)
+Source: [`packages/fs/fs/src/index.ts:77`](../../packages/fs/fs/src/index.ts)
 
 <a id="fswrite-intent--waterfall"></a>
 
@@ -491,5 +580,5 @@ Single-slot decision for the next FileSystem.writeText. Calling `next()` yields 
 'fs/write-intent'(target: FsTarget, actor: object | undefined, next: () => FsWriteIntent | undefined | Promise<FsWriteIntent | undefined>): Promise<FsWriteIntent | undefined>
 ```
 
-Source: [`packages/fs/fs/src/index.ts:58`](../../packages/fs/fs/src/index.ts)
+Source: [`packages/fs/fs/src/index.ts:59`](../../packages/fs/fs/src/index.ts)
 <!-- END GENERATED cordis-surface -->

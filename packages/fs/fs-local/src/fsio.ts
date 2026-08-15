@@ -11,7 +11,7 @@ import { chmod, link, lstat, mkdir, open, readFile, realpath, readdir, rename, r
 import type { BigIntStats, Dirent, Stats } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { TextDecoder } from 'node:util'
-import { FsError, FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
+import { FsError, FsTargetKey, FsVersion, normalizeLineEndings } from '@deepseek-ai/dsh-fs'
 import { copyFileDaclWin32, replaceFileWin32 } from './win32.ts'
 
 const BINARY_SAMPLE_BYTES = 8192
@@ -619,16 +619,6 @@ export async function writeFileAtomic(
 /** Line ending style detected before LF normalization. */
 export type LineEndings = 'LF' | 'CRLF'
 
-/**
- * Collapse CRLF to LF — the canonical in-memory form every edit/diff basis
- * uses. Lone `\r` bytes (not followed by `\n`) are left untouched.
- * @param content - decoded text in whatever line-ending style the file had.
- * @returns the text with every `\r\n` pair replaced by `\n`.
- */
-function normalizeLineEndings(content: string): string {
-  return content.replaceAll('\r\n', '\n')
-}
-
 function detectLineEndings(raw: string): LineEndings {
   const sample = raw.slice(0, 4096)
   const crlfCount = sample.split('\r\n').length - 1
@@ -646,17 +636,6 @@ function detectLineEndings(raw: string): LineEndings {
  */
 function restoreLineEndings(content: string, lineEndings: LineEndings): string {
   return lineEndings === 'LF' ? content : normalizeLineEndings(content).split('\n').join('\r\n')
-}
-
-function countOccurrences(content: string, needle: string): number {
-  let count = 0
-  let index = 0
-  while (true) {
-    const found = content.indexOf(needle, index)
-    if (found === -1) return count
-    count += 1
-    index = found + needle.length
-  }
 }
 
 /**
@@ -745,37 +724,5 @@ export async function readTextForDiff(
   }
 }
 
-/**
- * Apply a literal replacement to LF-normalized content. Empty or missing search text throws
- * `FS_EDIT_NOT_FOUND`; multiple matches throw `FS_AMBIGUOUS_EDIT` unless `replaceAll` is true.
- * @param content - the current file content, already LF-normalized.
- * @param oldString - literal text to find; CRLF inside it is normalized to LF before
- *   matching.
- * @param newString - literal replacement text, normalized the same way.
- * @param replaceAll - replace every match instead of requiring exactly one.
- * @param displayPath - the caller-facing path used in error messages.
- * @returns the edited LF-normalized content plus how many occurrences were replaced.
- */
-export function applyLiteralEdit(
-  content: string,
-  oldString: string,
-  newString: string,
-  replaceAll: boolean,
-  displayPath: string,
-): { content: string; replacements: number } {
-  const oldNorm = normalizeLineEndings(oldString)
-  if (oldNorm.length === 0) {
-    throw new FsError('old_string must be a non-empty string', 'FS_EDIT_NOT_FOUND')
-  }
-  const newNorm = normalizeLineEndings(newString)
-  const replacements = countOccurrences(content, oldNorm)
-  if (replacements === 0) {
-    throw new FsError(`old_string was not found in "${displayPath}"`, 'FS_EDIT_NOT_FOUND')
-  }
-  if (!replaceAll && replacements > 1) {
-    throw new FsError(`old_string matched ${replacements} times in "${displayPath}"; provide a more specific old_string or set replace_all to true`, 'FS_AMBIGUOUS_EDIT')
-  }
-  return { content: content.split(oldNorm).join(newNorm), replacements }
-}
-
-export { normalizeLineEndings, restoreLineEndings }
+export { normalizeLineEndings, applyLiteralEdit } from '@deepseek-ai/dsh-fs'
+export { restoreLineEndings }

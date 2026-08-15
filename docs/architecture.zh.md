@@ -36,6 +36,10 @@ dsh --profile web --dump-config
 
 组装机制见 [app-boot](../packages/boot/app-boot/README.md#profiles)；配置字段见生成的[配置目录](config-catalog.md)。
 
+## 桌面版
+
+`desktop` 是第三个随附 profile（[`@deepseek-ai/dsh-desktop-app`](../packages/bundle/desktop/README.md)）：把同一套 Web GUI 放进原生 Electron 窗口，且没有 HTTP 服务器、不监听任何端口。Electron 主进程负责窗口、`dsh-app://` 页面协议、IPC 网关与原生外壳（托盘、菜单、通知、深链、钥匙串）；它以独立子进程方式拉起 harness（`dsh --profile desktop`），经 [`dsh-client-connection`](../packages/client/connection/README.md) 的桌面传输承载（[外壳说明](../.agents/notes/implemented/architecture/2026-08-13-desktop-surface-m0-electron-shell.md)、[原生外壳说明](../.agents/notes/implemented/architecture/2026-08-14-desktop-surface-phase1-native-shell.md)）。打包与更新见 [M3 说明](deepseek-harness-desktop-m3.md)。
+
 ## 核心包
 
 以下是向 Cordis 树贡献内容的部分核心包。

@@ -175,6 +175,14 @@ flowchart LR
   svc_directoryPicker["ctx.directoryPicker<br/>Workspace-directory picking seam"]
   pkg_directory_picker_native["directory-picker-native"]
   pkg_directory_picker_browse["directory-picker-browse"]
+  pkg_fs_patch["fs-patch"]
+  svc_fsPatch["ctx.fsPatch<br/>Diff-patch write path"]
+  pkg_fs_search["fs-search"]
+  svc_fsSearch["ctx.fsSearch<br/>Workspace search"]
+  pkg_ui_codebase["ui-codebase"]
+  pkg_fs_files["fs-files"]
+  svc_fsFiles["ctx.fsFiles<br/>File content"]
+  pkg_ui_editor["ui-editor"]
   pkg_webserver["webserver"]
   svc_webServer["ctx.webServer<br/>HTTP route registration"]
   pkg_connection["connection"]
@@ -221,8 +229,11 @@ flowchart LR
   pkg_e2b --> svc_e2b
   pkg_fs --> svc_fs
   pkg_fs_e2b --> svc_fs
+  pkg_fs_files --> svc_fsFiles
   pkg_fs_local --> svc_fs
+  pkg_fs_patch --> svc_fsPatch
   pkg_fs_sandbox --> svc_fs
+  pkg_fs_search --> svc_fsSearch
   pkg_goal --> svc_goals
   pkg_invariants --> svc_invariants
   pkg_jobs --> svc_jobs
@@ -317,6 +328,11 @@ flowchart LR
   svc_e2b --> pkg_fs_e2b
   svc_e2b --> pkg_subprocess_e2b
   svc_fs --> pkg_tool_fs
+  svc_fsFiles --> pkg_apiproxy
+  svc_fsFiles --> pkg_ui_editor
+  svc_fsPatch --> pkg_apiproxy
+  svc_fsSearch --> pkg_apiproxy
+  svc_fsSearch --> pkg_ui_codebase
   svc_invariants --> pkg_agent
   svc_invariants --> pkg_agent_loop
   svc_invariants --> pkg_scope
@@ -460,6 +476,9 @@ flowchart LR
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | `directory-picker` | `directory-picker-native`, `directory-picker-browse` | `apiproxy` | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
+| `ctx.fsPatch` | `core` | [`fs-patch`](../packages/fs/fs-patch) | [`fs-patch`](../packages/fs/fs-patch) | `apiproxy` | - | Applies or reverts one write/edit tool hunk over the filesystem seam, resolved against the session workspace cwd; backs host.applyPatch. The operator's explicit accept/reject in the review UI is the authorization, drift is fail-fast, and created-file hunks are not revertible in v1. |
+| `ctx.fsSearch` | `core` | [`fs-search`](../packages/fs/fs-search) | [`fs-search`](../packages/fs/fs-search) | `apiproxy`, `ui-codebase` | - | Bounded recursive name/path matching over one workspace root with gitignore-approximate skip rules; backs host.search, the codebase @ reference feed. |
+| `ctx.fsFiles` | `core` | [`fs-files`](../packages/fs/fs-files) | [`fs-files`](../packages/fs/fs-files) | `apiproxy`, `ui-editor` | - | Reads/writes one file and lists one directory level over the filesystem seam; backs host.readFile/writeFile/listFiles, the built-in editor's open/save/tree. |
 | `ctx.webServer` | `core` | `webserver` | - | `connection`, `modules`, `hmr` | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |
 | `ctx.clientModules` | `core` | `modules` | - | `hmr` | - | Composes the __DSH_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-worker-thread`](../packages/workflow/workflow-worker-thread) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/workflow/tool-ralph) | - | One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents. |

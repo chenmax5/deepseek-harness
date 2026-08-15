@@ -6,6 +6,7 @@
 
 import type { SessionsApi } from './sessions.ts'
 import type { HostApi } from './host.ts'
+import type { TerminalsApi } from './terminal.ts'
 import type { WorkspaceApi } from './workspace.ts'
 import type { AgentPresetsApi } from './agent-presets.ts'
 import type { SkillsApi } from './skills.ts'
@@ -43,6 +44,18 @@ export interface RpcMethodMap {
   'host.listDirectory': HostApi['listDirectory']
   'host.createDirectory': HostApi['createDirectory']
   'host.openPath': HostApi['openPath']
+  'host.applyPatch': HostApi['applyPatch']
+  'host.search': HostApi['search']
+  'host.readFile': HostApi['readFile']
+  'host.writeFile': HostApi['writeFile']
+  'host.setStagedWrites': HostApi['setStagedWrites']
+  'host.listFiles': HostApi['listFiles']
+  'terminal.open': TerminalsApi['open']
+  'terminal.read': TerminalsApi['read']
+  'terminal.send': TerminalsApi['send']
+  'terminal.signal': TerminalsApi['signal']
+  'terminal.close': TerminalsApi['close']
+  'terminal.list': TerminalsApi['list']
   'workspace.list': WorkspaceApi['list']
   'workspace.create': WorkspaceApi['create']
   'workspace.rename': WorkspaceApi['rename']

@@ -28,6 +28,7 @@ export {
   FsTargetKey,
   FsVersion,
 } from './types.ts'
+export { applyLiteralEdit, normalizeLineEndings } from './literal-edit.ts'
 export type {
   FsEditOutcome,
   FsEditRequest,

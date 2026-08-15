@@ -15,6 +15,7 @@ import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolStrReplaceEditor from '@deepseek-ai/dsh-tool-str-replace-editor'
+import FsStage, { setStagedWrites } from '@deepseek-ai/dsh-fs-stage'
 
 const contexts: Context[] = []
 const roots: string[] = []
@@ -575,5 +576,71 @@ describe('tool-str-replace-editor', () => {
     expect(() => {
       ToolStrReplaceEditor.apply(new Context(), { description: ' ' })
     }).toThrow('description must be non-empty')
+  })
+})
+
+// --------------------------------------------------------------------------
+// STAGED deployment: the session's tools.staged-writes flag is on and the
+// fs-stage store is mounted. All mutation commands hold the change OFF DISK.
+// --------------------------------------------------------------------------
+describe('staged write mode (tools.staged-writes on)', () => {
+  async function stagedSetup() {
+    const harness = await setup()
+    await harness.ctx.plugin(FsStage, {})
+    setStagedWrites(harness.owner.session, true)
+    return harness
+  }
+
+  it('stages create: records the create hunk off disk without creating the file', async () => {
+    const { ctx, root, owner } = await stagedSetup()
+    const path = join(root, 'new.txt')
+    const result = await call(ctx, owner, { command: 'create', path, file_text: 'hello' })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toBe(`Staged file creation at: ${path}. Awaiting operator approval.`)
+    // The file must NOT exist on disk.
+    await expect(readFile(path, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('stages str_replace: validates against the current content without writing', async () => {
+    const { ctx, root, owner } = await stagedSetup()
+    const path = join(root, 'a.txt')
+    await writeFile(path, 'one\ntwo\n')
+    const result = await call(ctx, owner, {
+      command: 'str_replace',
+      path,
+      old_str: 'two',
+      new_str: 'TWO',
+    })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('staged for replacement')
+    // The on-disk content is untouched.
+    expect(await readFile(path, 'utf8')).toBe('one\ntwo\n')
+  })
+
+  it('stages insert: computes the whole-file hunk without writing', async () => {
+    const { ctx, root, owner } = await stagedSetup()
+    const path = join(root, 'a.txt')
+    await writeFile(path, 'one\nthree\n')
+    const result = await call(ctx, owner, {
+      command: 'insert',
+      path,
+      insert_line: 1,
+      new_str: 'two',
+    })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('staged for insertion')
+    expect(await readFile(path, 'utf8')).toBe('one\nthree\n')
+  })
+
+  it('fails loud when staged mode is on but the profile mounts no stage store', async () => {
+    const { ctx, root, owner } = await setup()
+    setStagedWrites(owner.session, true)
+    const result = await call(ctx, owner, {
+      command: 'create',
+      path: join(root, 'x.txt'),
+      file_text: 'x',
+    })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('no fsStage service')
   })
 })

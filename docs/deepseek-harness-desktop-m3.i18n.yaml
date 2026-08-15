@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/deepseek-harness-desktop-m3.md
+deepseek-harness-desktop-m3.md: c0e7f20b8e4ba49f7b56748fe1c2fc1352de2578
+deepseek-harness-desktop-m3.zh.md: 8e78599556b94a8d88089ae9367f9dbb1e2d3fd9

@@ -34,11 +34,13 @@ import {
   SETTINGS_NAMESPACE as AGENT_PRESET_SETTINGS_NAMESPACE, UnknownPresetError,
 } from '@deepseek-ai/dsh-agent-presets'
 import type { PresetBearingSession } from '@deepseek-ai/dsh-agent-presets'
+import { TerminalSessionId } from '@deepseek-ai/dsh-terminal'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {
   ApiProxy, ConfigurableProviderView, CredentialView, GoalRef, HistoryEntry, HostFrame,
-  ModelCatalogFailure, ModelProviderGroup,
-  ModelReasoning, MuxFrame, PromptContentPart, QuestionResponsePayload, SessionListMetadata, SessionProjectionsBlock, SessionSearchItem,
+  ModelCatalogFailure, ModelProviderGroup, ModelReasoning, MuxFrame, PatchApplyRequest,
+  PromptContentPart, QuestionResponsePayload, SessionListMetadata,
+  SessionProjectionsBlock, SessionSearchItem,
   QueuedInboxItem, SessionSummary, SettingsNamespaceView, SubagentAddress, JobView, ToolEventView,
   WorkspaceId, WorkspaceView,
 } from './api/index.ts'
@@ -630,6 +632,18 @@ function directoryError(error: unknown): RpcError {
     return { code: error.code, message: error.message, details: { path: error.path } }
   }
   return { code: 'internal', message: error instanceof Error ? error.message : String(error), details: {} }
+}
+
+/** Map a file-content service outcome onto the wire error vocabulary. */
+function fileError(
+  request: RpcRequest<{ path: string }>,
+  outcome: { code: 'file-not-found' | 'internal'; message: string },
+): RpcError {
+  return {
+    code: outcome.code,
+    message: outcome.message,
+    details: { path: request.payload.path },
+  }
 }
 
 /** Resolved Agent model and project-directory defaults consumed by the API implementation. */
@@ -3007,6 +3021,401 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
 
       async openPath(request, signal) {
         return openPath(request, request.payload.path, signal)
+      },
+
+      async applyPatch(request, signal) {
+        // Optional composition: the fs group's patch service (mounted by the
+        // base bundle) backs the diff-review write path. Absent, the method
+        // reports itself unavailable instead of inventing a write path here.
+        const fsPatch = ctx.get('fsPatch') as
+          | { apply(payload: PatchApplyRequest, s: AbortSignal): Promise<{ ok: true; path: string } | { ok: false; code: 'patch-conflict' | 'session-not-found' | 'internal'; message: string }> }
+          | undefined
+        if (fsPatch === undefined) {
+          return err(request, {
+            code: 'patch-unavailable',
+            message: 'host.applyPatch needs the fsPatch service; this profile mounts none',
+            details: { path: request.payload.hunk.path },
+          })
+        }
+        const outcome = await fsPatch.apply(request.payload, signal)
+        if (!outcome.ok) {
+          // Each code carries its map-shaped details: the session row names
+          // the session, the patch rows name the file.
+          if (outcome.code === 'session-not-found') {
+            return err(request, {
+              code: 'session-not-found',
+              message: outcome.message,
+              details: { sessionId: request.payload.sessionId },
+            })
+          }
+          return err(request, {
+            code: outcome.code,
+            message: outcome.message,
+            details: { path: request.payload.hunk.path },
+          })
+        }
+        // A landed apply clears the matching staged entry so the store never
+        // reports an approved change as dropped. Optional composition: the
+        // entry is best-effort (profiles without fsStage have none to clear).
+        if (request.payload.direction === 'apply') {
+          const fsStage = ctx.get('fsStage') as
+            | { discard(sessionId: string, path?: string): Promise<void> }
+            | undefined
+          await fsStage?.discard(request.payload.sessionId, request.payload.hunk.path)
+        }
+        return ok(request, { path: outcome.path })
+      },
+
+      async search(request, signal) {
+        // Optional composition: the fs group's search service (mounted by the
+        // base bundle) backs the codebase @ reference. Absent, the method
+        // reports itself unavailable instead of inventing a walk here.
+        const fsSearch = ctx.get('fsSearch') as
+          | { search(payload: { root: string; query: string; limit?: number }, s: AbortSignal): Promise<{
+            ok: true
+            items: { path: string; name: string; type: 'file' | 'directory'; relative: string }[]
+            truncated: boolean
+          } | { ok: false; code: 'search-failed' | 'internal'; message: string }> }
+          | undefined
+        if (fsSearch === undefined) {
+          return err(request, {
+            code: 'search-unavailable',
+            message: 'host.search needs the fsSearch service; this profile mounts none',
+            details: { root: request.payload.root },
+          })
+        }
+        const outcome = await fsSearch.search(request.payload, signal)
+        if (!outcome.ok) {
+          return err(request, {
+            code: outcome.code,
+            message: outcome.message,
+            details: { root: request.payload.root },
+          })
+        }
+        return ok(request, { items: outcome.items, truncated: outcome.truncated })
+      },
+
+      // Built-in editor file-content surface. The optional fsFiles service
+      // (mounted by the base bundle) serves read/write/list over the fs seam;
+      // the operator's explicit Save is the authorization, so the write flows
+      // through the same atomic provider machinery the tools use. Absent, the
+      // methods report themselves unavailable instead of inventing a file path
+      // here.
+      async readFile(request, signal) {
+        const fsFiles = ctx.get('fsFiles') as
+          | { read(payload: { path: string; cwd?: string }, s: AbortSignal): Promise<{ ok: true; path: string; content: string } | { ok: false; code: 'file-not-found' | 'internal'; message: string }> }
+          | undefined
+        if (fsFiles === undefined) {
+          return err(request, {
+            code: 'file-unavailable',
+            message: 'host.readFile needs the fsFiles service; this profile mounts none',
+            details: { path: request.payload.path },
+          })
+        }
+        const outcome = await fsFiles.read(request.payload, signal)
+        if (!outcome.ok) {
+          return err(request, fileError(request, outcome))
+        }
+        return ok(request, { path: outcome.path, content: outcome.content })
+      },
+
+      async writeFile(request, signal) {
+        const fsFiles = ctx.get('fsFiles') as
+          | { write(payload: { path: string; content: string; cwd?: string }, s: AbortSignal): Promise<{ ok: true; path: string } | { ok: false; code: 'file-not-found' | 'internal'; message: string }> }
+          | undefined
+        if (fsFiles === undefined) {
+          return err(request, {
+            code: 'file-unavailable',
+            message: 'host.writeFile needs the fsFiles service; this profile mounts none',
+            details: { path: request.payload.path },
+          })
+        }
+        const outcome = await fsFiles.write(request.payload, signal)
+        if (!outcome.ok) {
+          return err(request, fileError(request, outcome))
+        }
+        return ok(request, { path: outcome.path })
+      },
+
+      async listFiles(request, signal) {
+        const fsFiles = ctx.get('fsFiles') as
+          | { list(payload: { path: string; cwd?: string }, s: AbortSignal): Promise<{ ok: true; path: string; entries: { name: string; path: string; type: 'file' | 'directory'; hidden: boolean }[]; truncated: boolean } | { ok: false; code: 'file-not-found' | 'internal'; message: string }> }
+          | undefined
+        if (fsFiles === undefined) {
+          return err(request, {
+            code: 'file-unavailable',
+            message: 'host.listFiles needs the fsFiles service; this profile mounts none',
+            details: { path: request.payload.path },
+          })
+        }
+        const outcome = await fsFiles.list(request.payload, signal)
+        if (!outcome.ok) {
+          return err(request, fileError(request, outcome))
+        }
+        return ok(request, { path: outcome.path, entries: outcome.entries, truncated: outcome.truncated })
+      },
+
+      async setStagedWrites(request) {
+        // Optional composition: the fs group's stage store (mounted by the
+        // base bundle) owns the durable session flag. Absent, the method
+        // reports itself unavailable instead of inventing a toggle here.
+        const fsStage = ctx.get('fsStage') as
+          | { setStagedWrites(sessionId: string, enabled: boolean): Promise<void> }
+          | undefined
+        if (fsStage === undefined) {
+          return err(request, {
+            code: 'staged-unavailable',
+            message: 'host.setStagedWrites needs the fsStage service; this profile mounts none',
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          await fsStage.setStagedWrites(agent.session.id, request.payload.enabled)
+          return ok(request, { enabled: request.payload.enabled })
+        } catch (error: unknown) {
+          return err(request, {
+            code: 'internal',
+            message: `setStagedWrites failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+      },
+    },
+
+    terminal: {
+      // UI-facing persistent-PTY surface. The owner is the session's live
+      // agent (lifecycle rides session teardown); the registry is reached
+      // through the optional terminals service — profiles without it answer
+      // terminal-unavailable. The model-facing terminal tools are separate and
+      // are not mounted by default, so the panel's sessions stay UI-owned.
+      async open(request, signal) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.open needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          const result = await terminals.spawn(agent, {
+            type: request.payload.type,
+            ...request.payload.name !== undefined ? { name: request.payload.name } : {},
+            ...request.payload.cwd !== undefined ? { cwd: request.payload.cwd } : {},
+          }, signal)
+          return ok(request, {
+            sessionId: result.sessionId,
+            ...result.name !== undefined ? { name: result.name } : {},
+            type: result.type,
+            ...result.pid !== undefined ? { pid: result.pid } : {},
+            status: result.status,
+            motd: result.motd,
+          })
+        } catch (error: unknown) {
+          if (signal.aborted) {
+            return err(request, { code: 'cancelled', message: 'terminal open was aborted', details: {} })
+          }
+          return err(request, {
+            code: 'internal',
+            message: `terminal open failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
+        }
+      },
+
+      read(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return Promise.resolve(err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.read needs the terminal service; this profile mounts none',
+            details: {},
+          }))
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return Promise.resolve(err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          }))
+        }
+        try {
+          const result = terminals.read(agent, TerminalSessionId(request.payload.terminalId), {
+            ...request.payload.offset !== undefined ? { offset: request.payload.offset } : {},
+            ...request.payload.count !== undefined ? { count: request.payload.count } : {},
+          })
+          return Promise.resolve(ok(request, result))
+        } catch (error: unknown) {
+          return Promise.resolve(err(request, {
+            code: 'internal',
+            message: `terminal read failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          }))
+        }
+      },
+
+      async send(request, signal) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.send needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        const id = request.payload.terminalId
+        try {
+          // The send waits on the operation's settle (prompt / silence /
+          // timeout / exit) — the operator-paced bound the carrier marks
+          // caller-signal-only, like a native pick.
+          const operation = terminals.startSend(agent, TerminalSessionId(id), {
+            text: request.payload.text,
+            submit: request.payload.submit ?? true,
+            signal,
+          })
+          const result = await operation.done
+          if (signal.aborted) {
+            return err(request, { code: 'cancelled', message: 'terminal send aborted', details: {} })
+          }
+          return ok(request, {
+            sessionId: id,
+            viewport: result.viewport,
+            waitReason: result.waitReason,
+            sessionStatus: result.sessionStatus,
+          })
+        } catch (error: unknown) {
+          if (signal.aborted) {
+            return err(request, { code: 'cancelled', message: 'terminal send aborted', details: {} })
+          }
+          return err(request, {
+            code: 'internal',
+            message: `terminal send failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
+        }
+      },
+
+      async signal(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.signal needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          const result = await terminals.signal(agent, TerminalSessionId(request.payload.terminalId), request.payload.signal)
+          return ok(request, result)
+        } catch (error: unknown) {
+          return err(request, {
+            code: 'internal',
+            message: `terminal signal failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
+        }
+      },
+
+      async close(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.close needs the terminal service; this profile mounts none',
+            details: {},
+          })
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          })
+        }
+        try {
+          const closed = await terminals.kill(agent, TerminalSessionId(request.payload.terminalId))
+          return ok(request, {
+            sessionId: request.payload.terminalId,
+            outcome: closed ? 'closed' as const : 'already-closing' as const,
+          })
+        } catch (error: unknown) {
+          return err(request, {
+            code: 'internal',
+            message: `terminal close failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          })
+        }
+      },
+
+      list(request) {
+        const terminals = ctx.get('terminals')
+        if (terminals === undefined) {
+          return Promise.resolve(err(request, {
+            code: 'terminal-unavailable',
+            message: 'terminal.list needs the terminal service; this profile mounts none',
+            details: {},
+          }))
+        }
+        const agent = ctx.get('agents')?.get(request.payload.sessionId)
+        if (agent === undefined) {
+          return Promise.resolve(err(request, {
+            code: 'session-not-found',
+            message: `no live agent for session ${request.payload.sessionId}`,
+            details: { sessionId: request.payload.sessionId },
+          }))
+        }
+        try {
+          const items = terminals.list(agent)
+          return Promise.resolve(ok(request, {
+            items: items.map(item => ({
+              sessionId: item.sessionId,
+              ...item.name !== undefined ? { name: item.name } : {},
+              type: item.type,
+              ...item.pid !== undefined ? { pid: item.pid } : {},
+              status: item.status,
+            })),
+          }))
+        } catch (error: unknown) {
+          return Promise.resolve(err(request, {
+            code: 'internal',
+            message: `terminal list failed: ${error instanceof Error ? error.message : String(error)}`,
+            details: {},
+          }))
+        }
       },
     },
 

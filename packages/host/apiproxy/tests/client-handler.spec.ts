@@ -21,6 +21,7 @@ function scriptedApi(overrides: {
   sessions?: Partial<ApiProxy['sessions']>
   subagents?: Partial<ApiProxy['subagents']>
   host?: Partial<ApiProxy['host']>
+  terminal?: Partial<ApiProxy['terminal']>
   skills?: Partial<ApiProxy['skills']>
   agentPresets?: Partial<ApiProxy['agentPresets']>
   events?: Partial<ApiProxy['events']>
@@ -78,7 +79,22 @@ function scriptedApi(overrides: {
       listDirectory: r => ok(r, { path: '/t', home: '/t', crumbs: [], entries: [], truncated: false }),
       createDirectory: r => ok(r, { path: '/t/new' }),
       openPath: r => ok(r, { opened: true as const }),
+      applyPatch: r => ok(r, { path: '/t/a.txt' }),
+      search: r => ok(r, { items: [], truncated: false }),
+      readFile: r => ok(r, { path: '/t/a.txt', content: '' }),
+      writeFile: r => ok(r, { path: '/t/a.txt' }),
+      listFiles: r => ok(r, { path: '/t', entries: [], truncated: false }),
+      setStagedWrites: r => ok(r, { enabled: r.payload.enabled }),
       ...overrides.host,
+    },
+    terminal: {
+      open: r => ok(r, { sessionId: 'pty-1', type: 'shell', status: { kind: 'running' }, motd: '' }),
+      read: r => ok(r, { text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false }),
+      send: r => ok(r, { sessionId: 'pty-1', viewport: '', waitReason: 'stdin_read', sessionStatus: { kind: 'running' } }),
+      signal: r => ok(r, { delivered: true as const, targetPgid: 1 }),
+      close: r => ok(r, { sessionId: 'pty-1', outcome: 'closed' as const }),
+      list: r => ok(r, { items: [] }),
+      ...overrides.terminal,
     },
     workspace: {
       list: r => ok(r, { items: [], archivedSessionIds: [] }),

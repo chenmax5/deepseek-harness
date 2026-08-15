@@ -17,7 +17,9 @@ export type TerminalSessionIdValue = Branded<'TerminalSessionId'>
  */
 export class TerminalBackendCleanupError extends AggregateError {
   constructor(
+    /** Original setup or cancellation failure. */
     readonly spawnError: unknown,
+    /** Failure that may leave backend-owned resources alive. */
     readonly cleanupError: unknown,
   ) {
     super([spawnError, cleanupError], 'PTY backend startup and cleanup both failed')

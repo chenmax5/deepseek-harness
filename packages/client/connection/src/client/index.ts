@@ -1,16 +1,18 @@
 /**
- * Browser wire client. The plugin selects fixture or HTTP transport, provides
- * the shared API client, and lets the runtime object layer start the stream
- * controller with its sinks.
+ * Browser wire client. The plugin selects fixture, Electron IPC, or HTTP
+ * transport, provides the shared API client, and lets the runtime object layer
+ * start the stream controller with its sinks.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostDescription, IApiClient } from './api.ts'
 import { ConnectionController, type ConnectionConfig, type ConnectionSinks, type ConnectionState } from './connection.ts'
 import { FixtureApiClient } from './fixture.ts'
 import { WebApiClient } from './web-api-client.ts'
+import { ElectronApiClient, electronBridgeFetch } from './electron-api-client.ts'
 import { createWebConnectionRpc } from './rpc.ts'
 import { isLoopbackHostname } from '../loopback-hostname.ts'
 import type { ClientConnectionRpc } from '../rpc.ts'
+import type { DesktopRendererBridge } from '@deepseek-ai/dsh-host-apiproxy/api/desktop'
 
 // ---- Contract re-exports (browser-safe apiproxy channels + core types) ----
 export type {
@@ -85,8 +87,16 @@ export function apply(ctx: Context): void {
   const pageLocation = typeof location === 'undefined' ? undefined : location
   const fixture = pageLocation !== undefined && new URLSearchParams(pageLocation.search).has('fixture')
   const fixtureClient = fixture ? new FixtureApiClient() : undefined
-  const api: IApiClient = fixtureClient ?? new WebApiClient()
-  const rpc = fixtureClient?.rpc ?? createWebConnectionRpc()
+  // The desktop shell's preload exposes window.dshDesktop; when present the
+  // page runs inside Electron and every transport goes over the IPC bridge
+  // instead of HTTP (the page URL is a private custom protocol, never a server).
+  const desktopBridge = (globalThis as { dshDesktop?: DesktopRendererBridge }).dshDesktop
+  const api: IApiClient = fixtureClient
+    ?? (desktopBridge !== undefined ? new ElectronApiClient(desktopBridge) : new WebApiClient())
+  const rpc = fixtureClient?.rpc
+    ?? createWebConnectionRpc(desktopBridge === undefined
+      ? undefined
+      : (_input, init) => electronBridgeFetch(desktopBridge, init))
   let started = false
   let description: HostDescription | undefined
   const descriptionListeners = new Set<() => void>()

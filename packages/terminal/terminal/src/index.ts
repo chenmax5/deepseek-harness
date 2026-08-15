@@ -64,7 +64,11 @@ export type TerminalErrorCode =
 
 /** Error carrying a stable {@link TerminalErrorCode}. */
 export class TerminalError extends Error {
-  constructor(message: string, readonly code: TerminalErrorCode) {
+  constructor(
+    message: string,
+    /** Stable machine-routable failure code. */
+    readonly code: TerminalErrorCode,
+  ) {
     super(message)
     this.name = 'TerminalError'
   }

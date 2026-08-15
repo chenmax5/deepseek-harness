@@ -29,6 +29,7 @@ import { CHAT_READ_MAX_LINES, type ReadCardModel } from '../models/read-card-mod
 import { CHAT_SEARCH_MAX_LINES, type SearchCardModel } from '../models/search-card-model.ts'
 import { terminalBlockLabels, type TerminalCardModel } from '../models/terminal-card-model.ts'
 import type { ToolRowState, ToolRowVariant } from '../models/tool-call-model.ts'
+import { DiffReview, type DiffReviewProps } from '../toolviews/diff-review.tsx'
 import css from './ToolRow.module.css'
 
 export interface ToolRowProps {
@@ -68,6 +69,13 @@ export interface ToolRowProps {
    * `terminal` does.
    */
   diff?: DiffCardModel | null | undefined
+  /**
+   * Review-mode replacement for the plain DiffBlock body: per-hunk accept/reject
+   * rows for a SETTLED write/edit call. Present only for settled diff cards
+   * (the toolview owns the verdict state); the row then renders the review rows
+   * instead of the single whole-diff block.
+   */
+  diffReview?: DiffReviewProps | null | undefined
   /**
    * Read-card material for a call whose render intent is a read card (derived by
    * `readCardModel`); it replaces the text body with the file's line-numbered,
@@ -138,6 +146,7 @@ export function ToolRow({
   errorSummary,
   terminal,
   diff,
+  diffReview,
   read,
   search,
   web,
@@ -244,7 +253,9 @@ export function ToolRow({
               />
             )
             : diffBody !== null
-              ? <DiffBlock {...diffBody.card} maxLines={CHAT_DIFF_MAX_LINES} className={css.diffBody} />
+              ? diffReview !== null && diffReview !== undefined
+                ? <DiffReview {...diffReview} />
+                : <DiffBlock {...diffBody.card} maxLines={CHAT_DIFF_MAX_LINES} className={css.diffBody} />
               : readBody !== null
                 ? <ReadBlock {...readBody} maxLines={CHAT_READ_MAX_LINES} className={css.readBody} />
                 : searchBody !== null

@@ -13,6 +13,9 @@ import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolCallView, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-fs-stage'
+import { effectiveStagedWrites } from '@deepseek-ai/dsh-fs-stage'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 const TRUNCATED_MESSAGE = '<response clipped><NOTE>To save on context only part of this file has been shown to you. You should retry this tool after you have searched inside the file with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>'
 
@@ -83,6 +86,41 @@ class MutationPolicy {
     const mode = (policy as SandboxExecutionPolicy).mode
     return new FsError(sandboxDenialMarker(mode), 'FS_SANDBOX_DENIED', { cause: error })
   }
+}
+
+/**
+ * Whether this call's session has staged write mode enabled; agentless calls
+ * and sessions without an event log (test fakes) never stage.
+ */
+function sessionStaged(exec: ToolRunContext): boolean {
+  const events = exec.agent?.session?.events
+  return events !== undefined && effectiveStagedWrites(events) === true
+}
+
+/** The fsStage face the stage store's service exposes to the write tools. */
+interface FsStageStore {
+  stage(
+    request: { sessionId: SessionId; hunk: { path: string; oldText: string | null; newText: string } },
+    signal: AbortSignal,
+  ): Promise<string>
+}
+
+/**
+ * Record one staged hunk for the calling session under staged mode. Fails loud
+ * when staged mode is on but the profile mounts no stage store.
+ */
+async function stageHunk(
+  ctx: Context,
+  exec: ToolRunContext,
+  hunk: { path: string; oldText: string | null; newText: string },
+): Promise<void> {
+  const sessionId = exec.agent?.session.id
+  if (sessionId === undefined) throw new Error('staged write requires an agent-owned session')
+  const store = ctx.get('fsStage') as FsStageStore | undefined
+  if (store === undefined) {
+    throw new Error('staged write mode is on but this profile mounts no fsStage service')
+  }
+  await store.stage({ sessionId, hunk }, exec.signal)
 }
 
 async function resolveTarget(
@@ -249,6 +287,11 @@ async function createFile(
   if (await ctx.fs.stat(target, exec.signal) !== undefined) {
     throw new Error(`File already exists at: ${target.displayPath}. Cannot overwrite files using command \`create\`.`)
   }
+  // Staged mode holds the change off disk: record the create hunk, don't write.
+  if (sessionStaged(exec)) {
+    await stageHunk(ctx, exec, { path: target.displayPath, oldText: null, newText: content })
+    return `Staged file creation at: ${target.displayPath}. Awaiting operator approval.`
+  }
   const intent = await ctx.waterfall(
     'fs/write-intent',
     target,
@@ -304,6 +347,12 @@ async function replaceInFile(
       'FS_AMBIGUOUS_EDIT',
     )
   }
+  // Staged mode holds the change off disk: record the literal replacement
+  // hunk, don't write.
+  if (sessionStaged(exec)) {
+    await stageHunk(ctx, exec, { path: target.displayPath, oldText: oldValue, newText: newValue })
+    return `The file ${target.displayPath} has been staged for replacement. Awaiting operator approval.`
+  }
   let outcome
   try {
     outcome = await ctx.fs.writeText(
@@ -351,6 +400,11 @@ async function insertInFile(
     ...value.split('\n'),
     ...lines.slice(insertLine),
   ].join('\n')
+  // Staged mode holds the change off disk: record the whole-file hunk, don't write.
+  if (sessionStaged(exec)) {
+    await stageHunk(ctx, exec, { path: target.displayPath, oldText: before, newText: after })
+    return `The file ${target.displayPath} has been staged for insertion. Awaiting operator approval.`
+  }
   const expected: FsWriteIntent = intent === undefined
     ? { kind: 'replaceIfVersion', version: info.version }
     : { kind: 'replaceIfVersion', version: intent.version }

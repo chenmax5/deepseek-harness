@@ -31,6 +31,9 @@ python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/
 python/**/__pycache__/
 python/**/.pytest_cache/
 apps/web/dist/
+# electron-builder output: the unpacked app and the NSIS installer exceed
+# GitHub's per-file limit and are reproducible build artifacts (package:win).
+apps/desktop/dist/
 .artifacts/
 .playwright-mcp/
 .orig

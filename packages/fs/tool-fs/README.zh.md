@@ -40,6 +40,10 @@ await ctx.plugin(ToolFs)                                  // this package — re
 
 规范成功值分别为：`read` → `{ path, offset, lines: [{ number, text }], totalLines }`，`read_image` → `{ path, image: { attachmentId, mediaType, bytes, width, height, name? } }`，`write` → `{ path, operation: 'create' | 'update', before: string | null, after }`，`edit` → `{ path, before, after }`。原生渲染器会保留下方带行号的读取结果和变更确认。`write`/`edit` 从这些规范值派生可回放的 diff 卡片元数据，`read` 派生可回放的读取卡片窗口 `{ path, offset, lines, totalLines, lang? }`；规范值本身仅限于本次执行，不会添加到 `tool/result`，只有派生出的呈现元数据会被持久化。
 
+### Staged 写模式
+
+当会话的 `tools.staged-writes` 开关开启（见 [`@deepseek-ai/dsh-fs-stage`](../fs-stage)）时，`write` 与 `edit` 把变更**留于盘外**：工具像直写路径一样校验与解析，只计算应得的 before/after 而不落盘，把 hunk 记入 `ctx.fsStage`，并返回带 `staged: true` 的同形结果。模型侧文本说明变更已 staged（等待操作者批准），diff 卡片携带 `staged` 标记，使具备审阅能力的 UI 把 Accept 切换为 `host.applyPatch(apply)`、把 Reject 切换为丢弃。沙箱策略仍照常解析（普通校验）；批准路径按设计由操作者授权。
+
 ## 工具就是执行器；策略是事件门禁
 
 工具**不**注入策略服务，也不检查任何缓存。每个工具通过 `ctx.fs.resolve(path, { cwd, signal })` 解析路径；它会传入调用 agent（智能体）的会话 cwd（`exec.agent.session.header.cwd`），使相对路径以会话工作区为基准解析并与 `dsh-tool-bash` 一致，同时把工具取消转发到解析过程（见[每会话 cwd Agent Note](../../../.agents/notes/implemented/architecture/2026-07-02-fs-per-session-cwd.md)）。随后执行：
@@ -173,3 +177,4 @@ Use the edit tool for targeted changes to existing UTF-8 text files. It replaces
 - **媒体类型按扩展名声明**：扩展名选择声明类型，附件存储的魔数校验保持权威；扩展名错误但格式正确的图像会得到改名修复提示，而不是被嗅探接受。
 - **工具结果卡片没有内嵌图像预览**：UI 表面以通用形式渲染图像结果（持久引用而非像素）；内嵌渲染延后到 UI 包处理。
 - **没有超时接口**：`read`/`write`/`edit` 不接受超时参数，也不声明 `timeout-policy` 预算；取消只通过 `exec.signal` 传递（见[提供方理由](../README.md#no-timeouts-on-file-io)）。
+- **Staged 模式按会话 opt-in**：`tools.staged-writes` 折叠默认关闭，因此直写路径逐字节不变；staged 写要求 base bundle 的 `fs-stage` 服务（会话在该服务缺失时开启开关会大声失败，而不是回退为直写）。

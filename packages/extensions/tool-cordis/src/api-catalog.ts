@@ -642,6 +642,57 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'fsFiles',
+    summary: 'The file-content service.',
+    description: 'The file-content service. Registered as `ctx.fsFiles`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `file-unavailable` error covers profiles without it).',
+    methods: [
+      {
+        signature: 'async read(request: FsFileRequest, signal: AbortSignal): Promise<FsFileResult>',
+        description: 'Read one file\'s full text.',
+        parameters: [{ name: 'request', description: 'path plus optional resolution base.' }, { name: 'signal', description: 'caller cancellation; an abort stops the read.' }],
+        returns: 'the content, or the structured failure.',
+      },
+      {
+        signature: 'async write(request: FsWriteFileRequest, signal: AbortSignal): Promise<FsWriteResult>',
+        description: 'Write one file\'s full text (the editor Save is the authorization).',
+        parameters: [{ name: 'request', description: 'path, content, and optional resolution base.' }, { name: 'signal', description: 'caller cancellation; an abort stops the write.' }],
+        returns: 'the written display path, or the structured failure.',
+      },
+      {
+        signature: 'async list(request: FsFileRequest, signal: AbortSignal): Promise<FsListResult>',
+        description: 'List one directory level (files and directories, name-sorted by the seam).',
+        parameters: [{ name: 'request', description: 'directory path plus optional resolution base.' }, { name: 'signal', description: 'caller cancellation; an abort stops the listing.' }],
+        returns: 'the bounded child rows, or the structured failure.',
+      },
+    ],
+  },
+  {
+    key: 'fsPatch',
+    summary: 'The patch service.',
+    description: 'The patch service. Registered as `ctx.fsPatch`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `patch-unavailable` error covers profiles without it).',
+    methods: [
+      {
+        signature: 'async apply(request: FsPatchRequest, signal: AbortSignal): Promise<FsPatchResult>',
+        description: 'Apply or revert one hunk on the session workspace.\n\n- `revert` (the review reject path): the file must still contain the applied `newText`; it is replaced by `oldText`. A hunk whose `oldText` is null created the file and is not revertible in v1 (the fs seam has no delete).\n- `apply` (the staged-mode forward path): the file must contain `oldText` (or be absent for a create), which is replaced by `newText`.',
+        parameters: [{ name: 'request', description: 'the wire payload: session id, the verbatim hunk, and the direction.' }, { name: 'signal', description: 'caller cancellation; an abort during a mutation aborts the provider call.' }],
+        returns: 'the structured outcome.',
+      },
+    ],
+  },
+  {
+    key: 'fsSearch',
+    summary: 'The workspace search service.',
+    description: 'The workspace search service. Registered as `ctx.fsSearch`; the api gateway reaches it lazily via `ctx.get` (optional composition — the `search-unavailable` error covers profiles without it). Read-only and stateless: every call walks the requested root afresh against the caller\'s signal, so a disconnect or query change aborts the walk in flight.',
+    methods: [
+      {
+        signature: 'async search(request: FsSearchRequest, signal: AbortSignal): Promise<FsSearchResult>',
+        description: 'Search one workspace root for file/directory matches.\n\nMatching is a case-insensitive substring check over the entry\'s base name and its slash-relative path; an empty query matches every visited entry (the walk\'s natural top-down order makes that a shallow browse). VCS metadata and `node_modules` are never visited; hidden directories are listed but not recursed. The walk examines at most EXAMINED_CAP entries and collects at most `limit` results, flagging `truncated` when either bound cut it short. An unreadable subdirectory is skipped; an unreadable root fails the search.',
+        parameters: [{ name: 'request', description: 'root, query, and optional result cap.' }, { name: 'signal', description: 'caller cancellation; an abort stops the walk.' }],
+        returns: 'the bounded hit list, or the structured failure.',
+      },
+    ],
+  },
+  {
     key: 'goals',
     summary: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
     description: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
@@ -2927,7 +2978,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DiffResultView',
-    declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
+    declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n    staged?: boolean;\n}',
   },
   {
     name: 'DirectoryPickerBrowseCapability',
@@ -3058,16 +3109,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsEditRequest {\n    oldString: string;\n    newString: string;\n    replaceAll: boolean;\n}',
   },
   {
+    name: 'FsFileRequest',
+    declaration: 'export interface FsFileRequest {\n    path: string;\n    cwd?: string;\n}',
+  },
+  {
+    name: 'FsFileResult',
+    declaration: 'export type FsFileResult = {\n    readonly ok: true;\n    readonly path: string;\n    readonly content: string;\n} | {\n    readonly ok: false;\n    readonly code: \'file-not-found\' | \'internal\';\n    readonly message: string;\n};',
+  },
+  {
     name: 'FsInfo',
     declaration: 'export interface FsInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'other\';\n    size?: number;\n}',
+  },
+  {
+    name: 'FsListResult',
+    declaration: 'export type FsListResult = {\n    readonly ok: true;\n    readonly path: string;\n    readonly entries: FsListResultEntry[];\n    readonly truncated: boolean;\n} | {\n    readonly ok: false;\n    readonly code: \'file-not-found\' | \'internal\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'FsListResultEntry',
+    declaration: 'export interface FsListResultEntry {\n    name: string;\n    path: string;\n    type: \'file\' | \'directory\';\n    hidden: boolean;\n}',
   },
   {
     name: 'FsObservation',
     declaration: 'export type FsObservation = {\n    readonly kind: \'present\';\n    readonly version: FsVersion;\n} | {\n    readonly kind: \'absent\';\n};',
   },
   {
+    name: 'FsPatchHunk',
+    declaration: 'export interface FsPatchHunk {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
+  },
+  {
+    name: 'FsPatchRequest',
+    declaration: 'export interface FsPatchRequest {\n    sessionId: SessionId;\n    hunk: FsPatchHunk;\n    direction: \'apply\' | \'revert\';\n}',
+  },
+  {
+    name: 'FsPatchResult',
+    declaration: 'export type FsPatchResult = {\n    readonly ok: true;\n    readonly path: string;\n} | {\n    readonly ok: false;\n    readonly code: \'patch-conflict\' | \'session-not-found\' | \'internal\';\n    readonly message: string;\n};',
+  },
+  {
     name: 'FsPathInfo',
     declaration: 'export interface FsPathInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'symlink\' | \'other\';\n    size?: number;\n}',
+  },
+  {
+    name: 'FsSearchEntry',
+    declaration: 'export interface FsSearchEntry {\n    path: string;\n    name: string;\n    type: FsSearchEntryType;\n    relative: string;\n}',
+  },
+  {
+    name: 'FsSearchEntryType',
+    declaration: 'export type FsSearchEntryType = \'file\' | \'directory\';',
+  },
+  {
+    name: 'FsSearchRequest',
+    declaration: 'export interface FsSearchRequest {\n    root: string;\n    query: string;\n    limit?: number;\n}',
+  },
+  {
+    name: 'FsSearchResult',
+    declaration: 'export type FsSearchResult = {\n    readonly ok: true;\n    readonly items: FsSearchEntry[];\n    readonly truncated: boolean;\n} | {\n    readonly ok: false;\n    readonly code: \'search-failed\' | \'internal\';\n    readonly message: string;\n};',
   },
   {
     name: 'FsTarget',
@@ -3082,12 +3177,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type FsVersion = Branded<\'FsVersion\'>;',
   },
   {
+    name: 'FsWriteFileRequest',
+    declaration: 'export interface FsWriteFileRequest extends FsFileRequest {\n    content: string;\n}',
+  },
+  {
     name: 'FsWriteIntent',
     declaration: 'export type FsWriteIntent = {\n    kind: \'createIfAbsent\';\n} | {\n    kind: \'replaceIfVersion\';\n    version: FsVersion;\n};',
   },
   {
     name: 'FsWriteOutcome',
     declaration: 'export interface FsWriteOutcome {\n    operation: \'create\' | \'update\';\n    version: FsVersion;\n    before: string | null;\n    after: string;\n}',
+  },
+  {
+    name: 'FsWriteResult',
+    declaration: 'export type FsWriteResult = {\n    readonly ok: true;\n    readonly path: string;\n} | {\n    readonly ok: false;\n    readonly code: \'file-not-found\' | \'internal\';\n    readonly message: string;\n};',
   },
   {
     name: 'GenerateOptions',

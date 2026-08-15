@@ -14,9 +14,14 @@ const ENDPOINT_SEGMENT_PATTERN = /^[A-Za-z0-9_$.-]+$/
 
 /**
  * Create the browser-backed generic RPC caller.
+ * @param transport - fetch-shaped POST transport; defaults to the browser's
+ * `fetch` and is swapped for the desktop preload bridge there (the URL is a
+ * fake authority either way — the carrier routes the body, not the address).
  * @returns caller that owns request correlation and response-envelope validation.
  */
-export function createWebConnectionRpc(): ClientConnectionRpc {
+export function createWebConnectionRpc(
+  transport: (input: URL | string, init?: RequestInit) => Promise<Response> = (input, init) => globalThis.fetch(input, init),
+): ClientConnectionRpc {
   return {
     async call(channel, endpoint, payload, signal) {
       assertTarget(channel, endpoint)
@@ -27,7 +32,7 @@ export function createWebConnectionRpc(): ClientConnectionRpc {
         method: endpoint,
         payload,
       }
-      const response = await globalThis.fetch(
+      const response = await transport(
         new URL(`${channel}/${endpoint}`, resolveBase()),
         {
           method: 'POST',

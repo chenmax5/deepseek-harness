@@ -9,8 +9,14 @@ import type {
 } from '@deepseek-ai/dsh-host-apiproxy/api'
 import { RpcId } from '@deepseek-ai/dsh-host-apiproxy/api'
 
-type Frame = MuxFrame | HostFrame
+/** Downlink frame vocabulary: the two server→client stream payloads. */
+export type Frame = MuxFrame | HostFrame
 
+/**
+ * Convert a narrow server frame to its full wire form.
+ * @param frame - the narrow `{ rpcId, payload }` stream frame.
+ * @returns the full `ServerRequest` message.
+ */
 function serverRequest(frame: RpcRequest<Frame>): ServerRequest {
   return {
     type: 'server-request',
@@ -33,6 +39,11 @@ function send(socket: WebSocket, frame: RpcRequest<Frame>): Promise<void> {
   })
 }
 
+/**
+ * Build a full `stream/error` frame for a failed downlink pump.
+ * @param error - the pump failure.
+ * @returns a server frame carrying the error payload.
+ */
 function failureFrame(error: unknown): RpcRequest<Frame> {
   return {
     rpcId: RpcId(randomUUID()),
@@ -42,6 +53,8 @@ function failureFrame(error: unknown): RpcRequest<Frame> {
     },
   }
 }
+
+export { serverRequest, failureFrame }
 
 /**
  * Owns WebSocket negotiation and frame pumping for the connection plugin's

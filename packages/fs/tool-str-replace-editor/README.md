@@ -15,6 +15,10 @@ Standalone model-facing `str_replace_editor` over `ctx.fs`. It can be composed w
 
 The schema provides `view`, `create`, `str_replace`, and `insert` over absolute paths. File views use one-based line numbers and preserve content tabs, so displayed text remains valid literal replacement input; directory views omit hidden, dependency, and Python-cache entries and descend two levels. A metadata miss from `view`, `str_replace`, or `insert` records confirmed absence before returning `FS_NOT_FOUND`, so a later `create` can recover an externally deleted path through the mounted policy's guarded-create flow; absence never authorizes `str_replace` or `insert`. Replacement requires one unique literal match and reports errors only in the public `old_str` vocabulary. Insert follows the selected zero-based insertion boundary without adding an implicit trailing newline. Mutations preserve tabs outside the requested edit.
 
+### Staged write mode
+
+When a session's `tools.staged-writes` flag is on (see [`@deepseek-ai/dsh-fs-stage`](../fs-stage)), the mutation commands hold the change OFF DISK: the command validates and resolves exactly like the direct path, computes the would-be content without mutating, records the hunk in `ctx.fsStage`, and returns a confirmation that names the staged (awaiting operator approval) state. The review-capable UI lands approved changes through `host.applyPatch(apply)` (the create and replace hunks carry the literal before/after); the sandbox policy still resolves (normal validation).
+
 ## Model Experience
 
 ### Tool schema
@@ -50,3 +54,4 @@ Append-only tool results follow the reusable request prefix.
 - Operations target UTF-8 text; binary files are unsupported.
 - `str_replace` intentionally rejects zero or multiple matches and has no `replace_all` argument.
 - Every mutation goes through `fs/write-intent` or `fs/edit-intent`, resolves the current session sandbox policy, and delegates enforcement to the mounted filesystem and policy plugins.
+- Staged mode is opt-in per session — the `tools.staged-writes` fold defaults off, so the direct path stays byte-identical; staged writes require the base bundle's `fs-stage` service (a session that flips the flag on without it fails loud rather than falling back to a direct write).

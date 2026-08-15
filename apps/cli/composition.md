@@ -78,6 +78,18 @@ flowchart LR
   cfg --> plugin_dsh_base_fs_observation_policy
   plugin_dsh_base_tool_fs["tool-fs<br/>@deepseek-ai/dsh-tool-fs"]
   cfg --> plugin_dsh_base_tool_fs
+  plugin_dsh_base_fs_patch["fs-patch<br/>@deepseek-ai/dsh-fs-patch"]
+  cfg --> plugin_dsh_base_fs_patch
+  plugin_dsh_base_fs_stage["fs-stage<br/>@deepseek-ai/dsh-fs-stage"]
+  cfg --> plugin_dsh_base_fs_stage
+  plugin_dsh_base_fs_search["fs-search<br/>@deepseek-ai/dsh-fs-search"]
+  cfg --> plugin_dsh_base_fs_search
+  plugin_dsh_base_fs_files["fs-files<br/>@deepseek-ai/dsh-fs-files"]
+  cfg --> plugin_dsh_base_fs_files
+  plugin_dsh_base_terminal_sessions["terminal-sessions<br/>@deepseek-ai/dsh-terminal"]
+  cfg --> plugin_dsh_base_terminal_sessions
+  plugin_dsh_base_terminal_shell["terminal-shell<br/>@deepseek-ai/dsh-terminal-bash"]
+  cfg --> plugin_dsh_base_terminal_shell
   plugin_dsh_base_tool_fs_search["tool-fs-search<br/>@deepseek-ai/dsh-tool-fs-search"]
   cfg --> plugin_dsh_base_tool_fs_search
   plugin_dsh_base_agent_instructions["agent-instructions<br/>@deepseek-ai/dsh-agent-instructions"]
@@ -203,6 +215,12 @@ flowchart LR
 | `tool-jobs` | `@deepseek-ai/dsh-tool-jobs` |
 | `fs-observation-policy` | `@deepseek-ai/dsh-fs-observation-policy` |
 | `tool-fs` | `@deepseek-ai/dsh-tool-fs` |
+| `fs-patch` | `@deepseek-ai/dsh-fs-patch` |
+| `fs-stage` | `@deepseek-ai/dsh-fs-stage` |
+| `fs-search` | `@deepseek-ai/dsh-fs-search` |
+| `fs-files` | `@deepseek-ai/dsh-fs-files` |
+| `terminal-sessions` | `@deepseek-ai/dsh-terminal` |
+| `terminal-shell` | `@deepseek-ai/dsh-terminal-bash` |
 | `tool-fs-search` | `@deepseek-ai/dsh-tool-fs-search` |
 | `agent-instructions` | `@deepseek-ai/dsh-agent-instructions` |
 | `skill` | `@deepseek-ai/dsh-skill` |

@@ -187,6 +187,13 @@ export interface DiffResultView {
   title?: string
   /** The change to show, in file order — applied contextual hunks, or a whole-file diff when there is no before-image. */
   diffs: FileDiff[]
+  /**
+   * The change is staged, not applied: the file on disk is untouched and the
+   * hunks are pending the operator's explicit Approve (`host.applyPatch(apply)`).
+   * A review-capable UI flips Accept to the forward apply path and Reject to a
+   * discard; an incapable UI may treat it as the plain diff it renders.
+   */
+  staged?: boolean
 }
 
 /** One matched line inside a {@link SearchFileMatches} group: its 1-based line number and text. */

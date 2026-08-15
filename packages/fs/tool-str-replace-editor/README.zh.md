@@ -15,6 +15,10 @@
 
 schema 提供针对绝对路径的 `view`、`create`、`str_replace` 与 `insert`。文件查看使用从 1 开始的行号，并保留内容中的制表符，因此显示的文本仍可作为有效的字面量替换输入；目录查看忽略隐藏、依赖与 Python 缓存条目并下探两层。`view`、`str_replace` 或 `insert` 发生元数据未命中时，工具会在返回 `FS_NOT_FOUND` 前记录确认缺失，因此后续 `create` 可以通过已挂载策略的防护创建流程恢复外部删除的路径；缺失状态绝不会授权 `str_replace` 或 `insert`。替换要求字面量唯一匹配，错误只使用公开的 `old_str` 词汇。插入遵循所选的零基插入边界，不会隐式补尾换行。修改操作会保留请求编辑范围之外的制表符。
 
+### Staged 写模式
+
+当会话的 `tools.staged-writes` 开关开启（见 [`@deepseek-ai/dsh-fs-stage`](../fs-stage)）时，修改命令把变更**留于盘外**：命令像直写路径一样校验与解析，只计算应得内容而不落盘，把 hunk 记入 `ctx.fsStage`，并返回指明 staged（等待操作者批准）状态的确认文本。具备审阅能力的 UI 通过 `host.applyPatch(apply)` 落盘已批准的变更（create 与 replace hunks 携带字面量 before/after）；沙箱策略仍照常解析（普通校验）。
+
 ## 模型体验
 
 ### 工具 schema
@@ -50,3 +54,4 @@ schema 提供针对绝对路径的 `view`、`create`、`str_replace` 与 `insert
 - 操作面向 UTF-8 文本，不支持二进制文件。
 - `str_replace` 刻意拒绝零匹配或多匹配，且没有 `replace_all` 参数。
 - 每个修改操作都会经过 `fs/write-intent` 或 `fs/edit-intent`，解析当前会话的沙箱策略，并交由挂载的文件系统与策略插件实施约束。
+- Staged 模式按会话 opt-in：`tools.staged-writes` 折叠默认关闭，因此直写路径逐字节不变；staged 写要求 base bundle 的 `fs-stage` 服务（会话在该服务缺失时开启开关会大声失败，而不是回退为直写）。

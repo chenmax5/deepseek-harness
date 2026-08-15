@@ -177,6 +177,14 @@ flowchart LR
   svc_directoryPicker["ctx.directoryPicker<br/>Workspace-directory picking seam"]
   pkg_directory_picker_native["directory-picker-native"]
   pkg_directory_picker_browse["directory-picker-browse"]
+  pkg_fs_patch["fs-patch"]
+  svc_fsPatch["ctx.fsPatch<br/>Diff-patch write path"]
+  pkg_fs_search["fs-search"]
+  svc_fsSearch["ctx.fsSearch<br/>Workspace search"]
+  pkg_ui_codebase["ui-codebase"]
+  pkg_fs_files["fs-files"]
+  svc_fsFiles["ctx.fsFiles<br/>File content"]
+  pkg_ui_editor["ui-editor"]
   pkg_webserver["webserver"]
   svc_webServer["ctx.webServer<br/>HTTP route registration"]
   pkg_connection["connection"]
@@ -223,8 +231,11 @@ flowchart LR
   pkg_e2b --> svc_e2b
   pkg_fs --> svc_fs
   pkg_fs_e2b --> svc_fs
+  pkg_fs_files --> svc_fsFiles
   pkg_fs_local --> svc_fs
+  pkg_fs_patch --> svc_fsPatch
   pkg_fs_sandbox --> svc_fs
+  pkg_fs_search --> svc_fsSearch
   pkg_goal --> svc_goals
   pkg_invariants --> svc_invariants
   pkg_jobs --> svc_jobs
@@ -319,6 +330,11 @@ flowchart LR
   svc_e2b --> pkg_fs_e2b
   svc_e2b --> pkg_subprocess_e2b
   svc_fs --> pkg_tool_fs
+  svc_fsFiles --> pkg_apiproxy
+  svc_fsFiles --> pkg_ui_editor
+  svc_fsPatch --> pkg_apiproxy
+  svc_fsSearch --> pkg_apiproxy
+  svc_fsSearch --> pkg_ui_codebase
   svc_invariants --> pkg_agent
   svc_invariants --> pkg_agent_loop
   svc_invariants --> pkg_scope
@@ -461,6 +477,9 @@ flowchart LR
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-terminal`](../packages/terminal/tool-terminal), [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-jobs`](../packages/jobs/tool-jobs) | - | 生产方（后台 bash、PTY 发送和 subagent 委派）登记正在运行的工作；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |
+| `ctx.fsPatch` | `core` | [`fs-patch`](../packages/fs/fs-patch) | [`fs-patch`](../packages/fs/fs-patch) | `apiproxy` | - | 在文件系统 seam 上对单条 write/edit 工具 hunk 应用或回退，按会话工作区 cwd 解析路径；支撑 host.applyPatch。操作者在审阅 UI 中的显式接受/拒绝即授权，漂移 fail-fast，v1 不可回退新建文件 hunk。 |
+| `ctx.fsSearch` | `core` | [`fs-search`](../packages/fs/fs-search) | [`fs-search`](../packages/fs/fs-search) | `apiproxy`, `ui-codebase` | - | 对一个工作区根做有界递归名称/路径匹配，带 gitignore 近似跳过规则；支撑 host.search，即代码库 @ 引用候选源。 |
+| `ctx.fsFiles` | `core` | [`fs-files`](../packages/fs/fs-files) | [`fs-files`](../packages/fs/fs-files) | `apiproxy`, `ui-editor` | - | 经文件系统 seam 读写单文件并列出一级目录；支撑 host.readFile/writeFile/listFiles，即内置编辑器的打开/保存/文件树。 |
 | `ctx.directoryPicker` | `seam` | `directory-picker` | `directory-picker-native`, `directory-picker-browse` | `apiproxy` | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 目录流程的 slot（不通过协议发布）。 |
 | `ctx.webServer` | `core` | `webserver` | - | `connection`, `modules`, `hmr` | - | 普通的 node:http 载体：具名路由注册表、索引转换 tap，以及静态 dist 回退；Web 传输插件注册自己的路由。 |
 | `ctx.clientModules` | `core` | `modules` | - | `hmr` | - | 通过增量 `dsh.client` 扫描组合 __DSH_BOOT__ 入口图，提供插件组合包，并通知重建／图变更订阅方。 |

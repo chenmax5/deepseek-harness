@@ -6,6 +6,7 @@
 
 import type { SessionsApi } from './sessions.ts'
 import type { HostApi } from './host.ts'
+import type { TerminalsApi } from './terminal.ts'
 import type { WorkspaceApi } from './workspace.ts'
 import type { AgentPresetsApi } from './agent-presets.ts'
 import type { SkillsApi } from './skills.ts'
@@ -23,6 +24,7 @@ export interface ApiProxy {
   sessions: SessionsApi
   subagents: SubagentsApi
   host: HostApi
+  terminal: TerminalsApi
   workspace: WorkspaceApi
   skills: SkillsApi
   agentPresets: AgentPresetsApi
@@ -47,7 +49,12 @@ export type {
   ModelReasoningEffort, ModelSelection, PromptContentPart, QueueAction, SessionModels,
   SessionListMetadata, SessionProjectionsBlock, SessionSearchItem, SessionsApi, SessionSummary,
 } from './sessions.ts'
-export type { DirectoryEntry, DirectoryListing, HostApi } from './host.ts'
+export type { DirectoryEntry, DirectoryListing, HostApi, HostFileRequest, HostListFilesEntryWire, HostListFilesResultWire, HostSearchEntryType, HostSearchEntryWire, HostSearchRequest, HostSearchResultWire, HostWriteFileRequest, PatchApplyRequest, PatchHunk } from './host.ts'
+export type {
+  TerminalsApi, TerminalIdRequest, TerminalOpenRequest, TerminalOpenResultWire,
+  TerminalReadRequestWire, TerminalReadResultWire, TerminalSendRequestWire, TerminalSendResultWire,
+  TerminalSignalRequestWire, TerminalSnapshotWire, TerminalStatusWire,
+} from './terminal.ts'
 export type {
   SubagentAddress, SubagentCatalog, SubagentInterruptReceipt, SubagentListEntry,
   SubagentPromptReceipt, SubagentsApi,
@@ -93,6 +100,15 @@ export {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
 } from './session-search.ts'
+
+// ---- Desktop IPC protocol (Electron shell ↔ host process) ----
+export type {
+  DesktopHostMessage,
+  DesktopMainMessage,
+  DesktopRendererBridge,
+  DesktopRequestMethod,
+  DesktopStreamName,
+} from './desktop.ts'
 
 // ---- Method registry and derived generics ----
 export type { RequestPayload, ResponseValue, RpcMethodMap } from './rpc-map.ts'

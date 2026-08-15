@@ -69,6 +69,9 @@ export const SERVICE_PAGE: Record<string, string> = {
   dynamicCordisRunner: 'extensions.md',
   e2b: 'subprocess.md',
   fs: 'filesystem.md',
+  fsPatch: 'filesystem.md',
+  fsSearch: 'filesystem.md',
+  fsFiles: 'filesystem.md',
   goals: 'goal.md',
   webServer: 'web-server.md',
   invariants: 'invariants.md',
@@ -153,6 +156,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   slots: 'client-side interface-typed browser service — packages/client/runtime/README.md owns the API',
   theme: 'client-side interface-typed browser service — packages/client/ui-theme/README.md owns the API',
   workspaces: 'client-side interface-typed browser service — packages/client/runtime/README.md owns the API',
+  desktopBridge: 'host-side interface-typed native-action bridge (DesktopBridgeRequests) provided by the connection desktop transport — packages/client/connection/README.md owns the API',
+  desktopPalette: 'client-side interface-typed palette opener provided by ui-desktop — packages/client/ui-desktop/README.md owns the API',
 }
 
 /**
@@ -578,6 +583,17 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   WorkflowAgentEndInfo: 'event-local snapshot is owned by packages/workflow/workflow/src/index.ts',
   WorkflowAgentInfo: 'event-local snapshot is owned by packages/workflow/workflow/src/index.ts',
   WorkflowResultInfo: 'event-local snapshot is owned by packages/workflow/workflow/src/index.ts',
+  FsPatchHunk: 'patch-writer hunk shape is owned by packages/fs/fs-patch/src/index.ts',
+  FsPatchRequest: 'patch-writer request contract is owned by packages/fs/fs-patch/src/index.ts',
+  FsPatchResult: 'patch-writer outcome contract is owned by packages/fs/fs-patch/src/index.ts',
+  FsSearchRequest: 'workspace search request contract is owned by packages/fs/fs-search/src/index.ts',
+  FsSearchResult: 'workspace search outcome contract is owned by packages/fs/fs-search/src/index.ts',
+  FsFileRequest: 'file-content request contract is owned by packages/fs/fs-files/src/index.ts',
+  FsWriteFileRequest: 'file-content write contract is owned by packages/fs/fs-files/src/index.ts',
+  FsFileResult: 'file-content read outcome is owned by packages/fs/fs-files/src/index.ts',
+  FsWriteResult: 'file-content write outcome is owned by packages/fs/fs-files/src/index.ts',
+  FsListResult: 'file-content listing outcome is owned by packages/fs/fs-files/src/index.ts',
+  FsListResultEntry: 'file-content listing row is owned by packages/fs/fs-files/src/index.ts',
 }
 
 /** Repository data policy consumed by the Cordis catalog projector. */

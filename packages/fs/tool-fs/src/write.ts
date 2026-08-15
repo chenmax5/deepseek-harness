@@ -11,10 +11,11 @@ import type { DiffCallView, DiffResultView, ToolResult } from '@deepseek-ai/dsh-
 import type { FsWriteOutcome } from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
+import { computeHunkDiffs, diffsFromMeta, stagedFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { sessionResolveOptions } from './session-cwd.ts'
 import type { FsSandboxController } from './sandbox.ts'
+import { sessionStaged, stageHunk } from './staged.ts'
 
 /**
  * Validate value constraints the schema DSL can't express: only a non-blank
@@ -39,6 +40,23 @@ export function formatWriteOutput(displayPath: string, outcome: Pick<FsWriteOutc
 <type>file</type>
 <content>
 ${verb} file
+</content>`
+}
+
+/**
+ * Format a STAGED write outcome as one model-facing text block body. The
+ * change is held off disk awaiting the operator's Approve, so the envelope
+ * names that state instead of claiming the file was created or updated.
+ * @param displayPath - the backend-resolved path rendered in the envelope's `<path>` element.
+ * @param outcome - the write outcome; its `operation` selects the create/update wording.
+ * @returns the model-facing staged envelope (no file content is echoed back).
+ */
+export function formatStagedWriteOutput(displayPath: string, outcome: Pick<FsWriteOutcome, 'operation'>): string {
+  const verb = outcome.operation === 'create' ? 'create' : 'update'
+  return `<path>${displayPath}</path>
+<type>file</type>
+<content>
+Staged ${verb} — awaiting operator approval
 </content>`
 }
 
@@ -89,23 +107,50 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
             ],
           },
           after: { type: 'string', required: true },
+          staged: { type: 'boolean' },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: formatWriteOutput(value.path, value) }],
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.staged === true
+          ? formatStagedWriteOutput(value.path, value)
+          : formatWriteOutput(value.path, value),
+      }],
       presentationMeta: (args, value) => ({
         diffs: value.before === null
           ? []
           : computeHunkDiffs(args.file_path, value.before, value.after)
             .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
+        ...value.staged === true ? { staged: true as const } : {},
       }),
     },
     async execute(args: WriteToolArgs, exec) {
       const input = parseWriteArgs(args)
-      // Resolve the per-call sandbox policy (approved mode > session override
-      // > backend default, plus the session cwd root) BEFORE anything executes;
-      // an escalating call throws its distinct text on any non-grant.
+      // Staged mode holds the change OFF DISK: validate and resolve exactly
+      // like the direct path, then record the hunk instead of writing. The
+      // sandbox policy still resolves (normal validation); the approve path
+      // (host.applyPatch) is operator-authorized by design.
       const sandboxPolicy = await sandbox.resolvePolicy('write', args, exec)
       const target = await ctx.fs.resolve(input.filePath, sessionResolveOptions(exec, input.filePath, sandboxPolicy?.workspaceRoot))
+      if (sessionStaged(exec)) {
+        // Compute the would-be before-image without mutating: read the current
+        // content, or treat absence as a create. The diff card the UI shows
+        // derives from before/after exactly like the applied path.
+        let before: string | null = null
+        const info = await ctx.fs.stat(target, exec.signal)
+        if (info !== undefined) {
+          before = await ctx.fs.readText(target, exec.signal)
+        }
+        const after = input.content
+        await stageHunk(ctx, exec, { path: target.displayPath, oldText: before, newText: after }, exec.signal)
+        return {
+          path: target.displayPath,
+          operation: (before === null ? 'create' : 'update') as 'create' | 'update',
+          before,
+          after,
+          staged: true,
+        }
+      }
       // Single-slot decision: the policy plugin produces createIfAbsent/
       // replaceIfVersion; the bare default is undefined (unconditional). No stat.
       const intent = await ctx.waterfall('fs/write-intent', target, exec, () => undefined)
@@ -139,12 +184,19 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
     },
     // Result-time display repeats the diff because completed views replace the
     // pending view. Overwrites use applied metadata; creates and identical
-    // overwrites use the replay-safe args fallback.
+    // overwrites use the replay-safe args fallback. A staged write marks the
+    // view so the review face flips Accept to the forward apply path.
     presentResult(args, result: ToolResult): DiffResultView | undefined {
       if (result.isError) return undefined
       const diffs = diffsFromMeta(result.meta)
         ?? [{ path: args.file_path, oldText: null, newText: args.content }]
-      return { card: 'diff', title: `Write ${args.file_path}`, diffs }
+      const staged = stagedFromMeta(result.meta)
+      return {
+        card: 'diff',
+        title: `Write ${args.file_path}`,
+        diffs,
+        ...staged === true ? { staged: true as const } : {},
+      }
     },
   }))
 }

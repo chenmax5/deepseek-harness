@@ -10,6 +10,7 @@ import { bridge, DEFAULT_MAX_REQUEST_BODY_BYTES } from './http-bridge.ts'
 import { assertTrustedAuthority, isTrustedApiRequest } from './api-request-trust.ts'
 import { HostConnectionService } from './rpc-host.ts'
 import { rejectWebSocketUpgrade, WebSocketDownlinks } from './websocket-downlink.ts'
+import { DesktopBridge } from './desktop-bridge.ts'
 
 export type {
   ConnectionRpcAuthority,
@@ -22,6 +23,9 @@ export type {
 export { HostConnectionService } from './rpc-host.ts'
 
 export { API_PATH, HOST_EVENTS_PATH, MUX_EVENTS_PATH } from './api-path.ts'
+export { DesktopBridge } from './desktop-bridge.ts'
+export type { DesktopBridgeRequests } from '@deepseek-ai/dsh-host-apiproxy/api/desktop'
+export type { DesktopStreamName } from '@deepseek-ai/dsh-host-apiproxy/api/desktop'
 
 /** Stable Cordis plugin name. */
 export const name = 'client-connection'
@@ -44,10 +48,17 @@ function assertImageBodyCapacity(ctx: Context, maxRequestBodyBytes: number): voi
 }
 
 /** Services required before providing Connection; API Proxy is an optional `/api` fallback. */
-export const inject = ['webServer']
+export const inject: readonly string[] = []
 
 /** Plugin config: the deployment's non-loopback serving authorities. */
 export interface ConnectionConfig {
+  /**
+   * Which carrier mounts this plugin's host half. `http` (the default) serves
+   * the browser over the webserver; `desktop` runs the Electron IPC bridge
+   * instead (the `@deepseek-ai/dsh-desktop-app` profile mounts it), which
+   * needs no webserver and no port.
+   */
+  transport?: 'http' | 'desktop'
   /**
    * Authorities this deployment serves beyond loopback: exact `host:port`, or
    * port-less `host` matching any port. The /api trust fence refuses any
@@ -62,6 +73,7 @@ export interface ConnectionConfig {
 }
 
 export const Config: z<ConnectionConfig> = z.object({
+  transport: z.union(['http', 'desktop']).default('http'),
   trustedHosts: z.array(String).default([]),
   maxRequestBodyBytes: z.natural().min(1).default(DEFAULT_MAX_REQUEST_BODY_BYTES),
 })
@@ -119,18 +131,31 @@ const PRIVILEGED_METHODS = new Set([
 ])
 
 /**
- * Mounts the API gateway under the browser transport prefix. Every request on
- * the prefix passes the browser-trust fence first (DNS-rebinding and
- * cross-site defense — [api-request-trust](./api-request-trust.ts));
- * privileged methods additionally pass it with an empty trust list, which
- * pins them to loopback.
+ * Mounts the Connection host half. The `http` transport (default) mounts the
+ * API gateway under the browser transport prefix; every request on the prefix
+ * passes the browser-trust fence first (DNS-rebinding and cross-site defense —
+ * [api-request-trust](./api-request-trust.ts)); privileged methods additionally
+ * pass it with an empty trust list, which pins them to loopback. The `desktop`
+ * transport mounts the Electron IPC bridge instead ([desktop-bridge.ts](./desktop-bridge.ts)),
+ * which carries the same protocol over child_process IPC with no webserver and
+ * no port.
  * @param ctx - Host plugin context.
  * @param config - resolved plugin config (schema defaults applied).
  */
 export function apply(ctx: Context, config?: ConnectionConfig): void {
-  // The Loader resolves schema defaults; hand-built test contexts may pass none.
   const trustedHosts = config?.trustedHosts ?? []
   const maxRequestBodyBytes = config?.maxRequestBodyBytes ?? DEFAULT_MAX_REQUEST_BODY_BYTES
+  if (config?.transport === 'desktop') {
+    // The bridge is a process-scoped effect: construction registers the IPC
+    // listener, provides `ctx.desktopBridge` (the host-initiated native-action
+    // face desktop providers consume), and disposal tears all of it down.
+    ctx.effect(() => {
+      const bridge = new DesktopBridge(ctx)
+      const remove = ctx.provide('desktopBridge', bridge)
+      return (): void => { remove(); bridge.dispose() }
+    }, 'client-connection: desktop transport')
+    return
+  }
   // Config boundary: a malformed entry fails the load loudly here rather than
   // silently authorizing its hostname prefix at request time.
   for (const entry of trustedHosts) assertTrustedAuthority(entry)
@@ -170,8 +195,13 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
       await bridge(req, res, fetchHandler, maxRequestBodyBytes)
     },
   }
-  ctx.effect(() => ctx.webServer.register(route), 'client-connection: /api route')
-  ctx.inject(['apiProxy'], (apiCtx) => {
+  // The webserver is an optional runtime service: the web profile mounts it,
+  // the desktop profile never does (its transport is the IPC bridge above), so
+  // the HTTP route and the downlink upgrades mount only when it arrives.
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.effect(() => webCtx.webServer.register(route), 'client-connection: /api route')
+  })
+  ctx.inject(['apiProxy', 'webServer'], (apiCtx) => {
     assertImageBodyCapacity(apiCtx, maxRequestBodyBytes)
     const downlinks = new WebSocketDownlinks(apiCtx.apiProxy)
     const registerDownlink = (

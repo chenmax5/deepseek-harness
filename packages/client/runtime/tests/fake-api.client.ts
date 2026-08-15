@@ -180,6 +180,51 @@ export class FakeApiClient implements IApiClient {
     listDirectory: (payload: unknown) => this.record('host.listDirectory', payload, this.onListDirectory(payload)),
     createDirectory: (payload: unknown) => this.record('host.createDirectory', payload, this.onCreateDirectory(payload)),
     openPath: (payload: unknown) => this.record('host.openPath', payload, this.onOpenPath(payload)),
+    applyPatch: (payload: unknown) => this.record('host.applyPatch', payload, Promise.resolve(ok({ path: '/f/patched' }))),
+    search: (payload: unknown) => this.record('host.search', payload, Promise.resolve(ok({ items: [], truncated: false }))),
+    readFile: (payload: unknown) => this.record('host.readFile', payload, Promise.resolve(ok({ path: '/f/a.txt', content: '' }))),
+    writeFile: (payload: unknown) => this.record('host.writeFile', payload, Promise.resolve(ok({ path: '/f/a.txt' }))),
+    setStagedWrites: (payload: unknown) => this.record('host.setStagedWrites', payload, Promise.resolve(ok({ enabled: true }))),
+    listFiles: (payload: unknown) => this.record('host.listFiles', payload, Promise.resolve(ok({ path: '/f', entries: [], truncated: false }))),
+  }
+
+  onTerminalOpen: (payload: unknown) => Promise<RpcResponse<{
+    sessionId: string
+    type: string
+    name?: string
+    status: { kind: 'running' }
+    motd: string
+  }>> =
+    () => Promise.resolve(ok({ sessionId: 'pty-1', type: 'shell', status: { kind: 'running' as const }, motd: '' }))
+  onTerminalRead: (payload: unknown) => Promise<RpcResponse<{
+    text: string
+    totalLines: number
+    lineBegin: number
+    lineEnd: number
+    truncated: boolean
+  }>> =
+    () => Promise.resolve(ok({ text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false }))
+  onTerminalSend: (payload: unknown) => Promise<RpcResponse<{
+    sessionId: string
+    viewport: string
+    waitReason: 'stdin_read' | 'inferred_idle' | 'timeout' | 'session_exit'
+    sessionStatus: { kind: 'running' }
+  }>> =
+    () => Promise.resolve(ok({ sessionId: 'pty-1', viewport: '', waitReason: 'timeout', sessionStatus: { kind: 'running' as const } }))
+  onTerminalSignal: (payload: unknown) => Promise<RpcResponse<{ delivered: true; targetPgid: number }>> =
+    () => Promise.resolve(ok({ delivered: true as const, targetPgid: 0 }))
+  onTerminalClose: (payload: unknown) => Promise<RpcResponse<{ sessionId: string; outcome: 'closed' | 'already-closing' }>> =
+    () => Promise.resolve(ok({ sessionId: 'pty-1', outcome: 'closed' as const }))
+  onTerminalList: (payload: unknown) => Promise<RpcResponse<{ items: { sessionId: string; type: string; status: { kind: 'running' } }[] }>> =
+    () => Promise.resolve(ok({ items: [] }))
+
+  readonly terminal: IApiClient['terminal'] = {
+    open: (payload: unknown) => this.record('terminal.open', payload, this.onTerminalOpen(payload)),
+    read: (payload: unknown) => this.record('terminal.read', payload, this.onTerminalRead(payload)),
+    send: (payload: unknown) => this.record('terminal.send', payload, this.onTerminalSend(payload)),
+    signal: (payload: unknown) => this.record('terminal.signal', payload, this.onTerminalSignal(payload)),
+    close: (payload: unknown) => this.record('terminal.close', payload, this.onTerminalClose(payload)),
+    list: (payload: unknown) => this.record('terminal.list', payload, this.onTerminalList(payload)),
   }
 
   // The archive-set field defaults at the binding below so list stubs keep

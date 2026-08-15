@@ -92,6 +92,10 @@
     { "path": "./packages/client/ui-settings-models" },
     { "path": "./packages/client/ui-settings-plugin-inventory" },
     { "path": "./packages/client/locale" },
+    { "path": "./packages/client/ui-desktop" },
+    { "path": "./packages/client/ui-terminal" },
+    { "path": "./packages/client/ui-codebase" },
+    { "path": "./packages/client/ui-editor" },
     { "path": "./packages/client/web" },
     { "path": "./apps/web" }
   ]

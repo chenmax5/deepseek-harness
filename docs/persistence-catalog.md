@@ -405,6 +405,27 @@ Source: [`packages/compaction/compaction/src/types.ts:33`](../packages/compactio
 
 Source: [`packages/feedback/command-feedback/src/index.ts:62`](../packages/feedback/command-feedback/src/index.ts)
 
+### `fs-stage/*`
+
+<a id="fs-stagedropped--log-only"></a>
+
+#### `fs-stage/dropped` — log-only
+
+```ts persistence-catalog
+/**
+ * Staged-but-unapproved hunks were dropped (abandoned) — log-only audit
+ * (like `approval/*`): durable and replayable, never a surface event. The
+ * store appends it when hunks expire past the TTL or their owning agent is
+ * disposed; nothing is ever silently applied.
+ */
+'fs-stage/dropped': {
+  /** Tool-facing paths of the hunks that were dropped without approval. */
+  paths: string[]
+}
+```
+
+Source: [`packages/fs/fs-stage/src/index.ts:48`](../packages/fs/fs-stage/src/index.ts)
+
 ### `goal/*`
 
 <a id="goalchange--log-only"></a>
@@ -872,6 +893,29 @@ Source: [`packages/workflow/tool-workflow/src/types.ts:62`](../packages/workflow
 ```
 
 Source: [`packages/workflow/tool-workflow/src/types.ts:47`](../packages/workflow/tool-workflow/src/types.ts)
+
+### `tools/*`
+
+<a id="toolsstaged-writes--log-only"></a>
+
+#### `tools/staged-writes` — log-only
+
+```ts persistence-catalog
+/**
+ * The session's staged-write mode was switched — log-only (like
+ * `approval/*`; NOT a surface event, carries no `surfaceOp`): durable and
+ * replayable, never in the model transcript. The LAST such event is the
+ * session's override ({@link effectiveStagedWrites}); an absent event
+ * means the deployment default (off). The write-class tools fold this at
+ * execute time and, when enabled, stage their hunk instead of writing.
+ */
+'tools/staged-writes': {
+  /** Whether write/edit/str_replace_editor hold changes off disk in this session. */
+  enabled: boolean
+}
+```
+
+Source: [`packages/fs/fs-stage/src/index.ts:38`](../packages/fs/fs-stage/src/index.ts)
 
 ### `turn/*`
 

@@ -1,0 +1,91 @@
+# The dsh-desktop-app bundle patch: the Electron-desktop surface over dsh-web-app.
+# Applied after dsh-web-app's layer. The desktop carrier serves the SAME browser
+# GUI (the full web plugin roster) over an IPC transport inside the host — no
+# HTTP server, no listening port. The web-only host rows are disabled here, the
+# connection row is restated to the desktop transport, and the browser plugin
+# roster dsh-web-app inserted stays untouched.
+#
+# The Electron shell is a separate application (@deepseek-ai/dsh-desktop): it
+# spawns this profile's host process and carries the transport over its own
+# IPC, so no bundle row here talks to Electron directly.
+
+# ── web-only host rows the desktop carrier replaces ─────────────────────────
+
+# The plain webserver (host/port) is replaced by the main-process custom
+# protocol + IPC bridge; the `--serve` escape hatch can re-enable this row in
+# a later patch layer.
+- id: webserver
+  disabled: true
+
+# Command-line web flags (--host/--port/--trusted-host) are browser-surface
+# facts with no desktop meaning.
+- id: web-startup
+  disabled: true
+
+# Dist serving, LAN trust sampling, URL line, and the web-surface prompt are
+# webserver-bound; the desktop shell serves the built dist itself.
+- id: web-runtime
+  disabled: true
+
+# Client-plugin HMR is a browser dev loop; desktop reloads by restarting the
+# window (the shell rebuild watcher story is separate work).
+- id: client-hmr
+  disabled: true
+
+# The shared module-reload HMR row stays off, same as the web surface.
+- id: hmr
+  disabled: true
+
+# ── the connection row restated for the desktop transport ───────────────────
+# dsh-web-app inserted `connection` with `inject: [webRuntime]`; the desktop
+# profile has no webRuntime, so this restatement drops the injection and pins
+# the desktop transport. The browser half is the same plugin the web surface
+# uses — only its carrier differs (ElectronApiClient over the preload bridge).
+- id: connection
+  inject: []
+  config:
+    transport: desktop
+    trustedHosts: []
+
+# ── the directory picker, without the webserver-bound auto chooser ──────────
+# The web surface mounts directory-picker-auto, which samples the webserver
+# bind at boot to resolve the interaction; the desktop profile has no
+# webserver, so the seam mounts the Electron backend instead — the desktop
+# shell's main process serves the native dialog over the desktop IPC bridge.
+- id: directory-picker
+  disabled: true
+- insert:
+    - id: directory-picker-electron
+      name: '@deepseek-ai/dsh-client-directory-picker-electron'
+
+# ── credentials in the OS keychain instead of a plaintext file ──────────────
+# The base layer's credentials row is dsh-credentials-local (.env/file
+# sources); a desktop deployment's secrets belong in the OS keychain, served
+# by the Electron main process (safeStorage) over the desktop IPC bridge.
+- id: credentials
+  disabled: true
+- insert:
+    - id: credentials-keychain
+      name: '@deepseek-ai/dsh-client-credentials-keychain'
+
+# ── the desktop-integration browser plugin ──────────────────────────────────
+# Listens for the native menu/tray actions and renders the command palette;
+# part of the browser roster only the desktop profile mounts.
+- insert:
+    - id: ui-desktop
+      name: '@deepseek-ai/dsh-client-ui-desktop'
+
+# ── the persistent-PTY terminal panel (conversation view tab) ───────────────
+- insert:
+    - id: ui-terminal
+      name: '@deepseek-ai/dsh-client-ui-terminal'
+
+# ── the codebase @ reference (file/directory candidates from host.search) ────
+- insert:
+    - id: ui-codebase
+      name: '@deepseek-ai/dsh-client-ui-codebase'
+
+# ── the built-in file editor (file tree + CodeMirror surface) ────────────────
+- insert:
+    - id: ui-editor
+      name: '@deepseek-ai/dsh-client-ui-editor'

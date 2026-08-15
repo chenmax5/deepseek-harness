@@ -75,6 +75,13 @@ export const rpcErrorSchema: z.ZodType<RpcError> = z.discriminatedUnion('code', 
   z.object({ code: z.literal('subagent-not-resumable'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
   z.object({ code: z.literal('subagent-unauthorized'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
   z.object({ code: z.literal('subagent-delivery-unavailable'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
+  z.object({ code: z.literal('patch-unavailable'), message: z.string(), details: z.object({ path: z.string() }) }),
+  z.object({ code: z.literal('patch-conflict'), message: z.string(), details: z.object({ path: z.string() }) }),
+  z.object({ code: z.literal('terminal-unavailable'), message: z.string(), details: z.object({}) }),
+  z.object({ code: z.literal('search-unavailable'), message: z.string(), details: z.object({ root: z.string() }) }),
+  z.object({ code: z.literal('search-failed'), message: z.string(), details: z.object({ root: z.string() }) }),
+  z.object({ code: z.literal('file-unavailable'), message: z.string(), details: z.object({ path: z.string() }) }),
+  z.object({ code: z.literal('file-not-found'), message: z.string(), details: z.object({ path: z.string() }) }),
   z.object({ code: z.literal('internal'), message: z.string(), details: z.object({}) }),
 ]) as unknown as z.ZodType<RpcError>
 

@@ -1,0 +1,98 @@
+# electron-builder configuration for the DeepSeek Harness desktop shell.
+#
+# The packaged app ships:
+#  - the shell's own lib/ (main + preload) and package.json inside the asar;
+#  - the @deepseek-ai/dsh CLI and its full dependency closure (the harness
+#    host) plus the @deepseek-ai/dsh-web-frontend dist, both pulled in as
+#    production dependencies through electron-builder's dependency walker;
+#  - the host is spawned as an independent process (DR-2), so a bundled
+#    Node runtime can later replace the system `node` via DSH_HOST_NODE.
+#
+# The icons under `build/` are a generated placeholder mark (whale glyph on
+# DeepSeek blue, all win/mac/linux formats); replace with final brand art
+# before the first signed release. macOS notarization and Linux installer
+# smoke require their CI platforms (see docs/deepseek-harness-desktop-m3.md).
+
+appId: ai.deepseek.dsh
+productName: DeepSeek Harness
+copyright: Copyright © 2026 DeepSeek AI
+
+directories:
+  output: dist
+  buildResources: build
+
+# Use the workspace-installed Electron binary (already downloaded by pnpm)
+# instead of re-fetching electron-builder's own dist copy — avoids a second
+# ~100MB download on every machine that already has the dev runtime.
+electronDist: node_modules/electron/dist
+
+files:
+  - lib/**/*
+  - package.json
+  # No source maps in the shipped asar (debug symbols stay local).
+  - '!lib/**/*.map'
+
+# DR-2 runs the harness host as an INDEPENDENT Node process, and plain Node
+# cannot read Electron's asar virtual filesystem — so the host's CLI + full
+# dependency closure must ship as REAL files. asar is disabled for v1 (an
+# asar-on build would require unpacking the whole host tree anyway); the
+# trade-off is disk/IO vs. the plan's asar volume mitigation, revisited when a
+# bundled host runtime lands.
+asar: false
+compression: normal
+
+# The harness host runs as an INDEPENDENT Node process (DR-2), never on
+# Electron's bundled Node — so native modules (node-pty) ship built for the
+# host Node ABI and must NOT be rebuilt against Electron. This also removes
+# the MSVC/LLVM toolchain requirement from the packaging step.
+npmRebuild: false
+
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  # The shell spawns the host as an independent process; keep it inside the
+  # install dir so the asar's node_modules closure resolves unambiguously.
+  differentialPackage: true
+
+mac:
+  target:
+    - dmg
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  # Signed/notarized releases: set CSC_LINK/CSC_KEY_PASSWORD in the CI
+  # environment; hardened runtime needs the entitlements below.
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+
+dmg:
+  title: ${productName} ${version}
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icons
+  category: Development
+  maintainer: DeepSeek AI <support@deepseek.com>
+
+publish:
+  # Auto-update channel (electron-updater). GitHub Releases by default;
+  # point provider/url at a self-hosted channel in production.
+  provider: github
+  owner: deepseek-ai
+  repo: deepseek-harness

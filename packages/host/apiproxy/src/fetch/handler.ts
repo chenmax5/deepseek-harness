@@ -30,10 +30,15 @@ import {
   sessionUpdateQueueRequestSchema,
 } from '../api/sessions.schema.ts'
 import {
-  hostCreateDirectoryRequestSchema, hostDescribeRequestSchema,
-  hostListDirectoryRequestSchema, hostOpenPathRequestSchema,
+  hostApplyPatchRequestSchema, hostCreateDirectoryRequestSchema, hostDescribeRequestSchema,
+  hostFileRequestSchema, hostListDirectoryRequestSchema, hostOpenPathRequestSchema, hostSearchRequestSchema,
+  hostWriteFileRequestSchema, hostSetStagedWritesRequestSchema,
   hostPickDirectoryRequestSchema,
 } from '../api/host.schema.ts'
+import {
+  terminalCloseRequestSchema, terminalListRequestSchema, terminalOpenRequestSchema,
+  terminalReadRequestSchema, terminalSendRequestSchema, terminalSignalRequestSchema,
+} from '../api/terminal.schema.ts'
 import {
   workspaceArchiveSessionRequestSchema,
   workspaceCreateRequestSchema,
@@ -109,6 +114,18 @@ const UNARY_ROUTES: UnaryRoutes = {
   'host.listDirectory': { schema: hostListDirectoryRequestSchema, invoke: (api, r, signal) => api.host.listDirectory(r, signal) },
   'host.createDirectory': { schema: hostCreateDirectoryRequestSchema, invoke: (api, r) => api.host.createDirectory(r) },
   'host.openPath': { schema: hostOpenPathRequestSchema, invoke: (api, r, signal) => api.host.openPath(r, signal) },
+  'host.applyPatch': { schema: hostApplyPatchRequestSchema, invoke: (api, r, signal) => api.host.applyPatch(r, signal) },
+  'host.search': { schema: hostSearchRequestSchema, invoke: (api, r, signal) => api.host.search(r, signal) },
+  'host.readFile': { schema: hostFileRequestSchema, invoke: (api, r, signal) => api.host.readFile(r, signal) },
+  'host.writeFile': { schema: hostWriteFileRequestSchema, invoke: (api, r, signal) => api.host.writeFile(r, signal) },
+  'host.setStagedWrites': { schema: hostSetStagedWritesRequestSchema, invoke: (api, r) => api.host.setStagedWrites(r) },
+  'host.listFiles': { schema: hostFileRequestSchema, invoke: (api, r, signal) => api.host.listFiles(r, signal) },
+  'terminal.open': { schema: terminalOpenRequestSchema, invoke: (api, r, signal) => api.terminal.open(r, signal) },
+  'terminal.read': { schema: terminalReadRequestSchema, invoke: (api, r, signal) => api.terminal.read(r, signal) },
+  'terminal.send': { schema: terminalSendRequestSchema, invoke: (api, r, signal) => api.terminal.send(r, signal) },
+  'terminal.signal': { schema: terminalSignalRequestSchema, invoke: (api, r, signal) => api.terminal.signal(r, signal) },
+  'terminal.close': { schema: terminalCloseRequestSchema, invoke: (api, r, signal) => api.terminal.close(r, signal) },
+  'terminal.list': { schema: terminalListRequestSchema, invoke: (api, r, signal) => api.terminal.list(r, signal) },
   'workspace.list': { schema: workspaceListRequestSchema, invoke: (api, r) => api.workspace.list(r) },
   'workspace.create': { schema: workspaceCreateRequestSchema, invoke: (api, r) => api.workspace.create(r) },
   'workspace.rename': { schema: workspaceRenameRequestSchema, invoke: (api, r) => api.workspace.rename(r) },
@@ -174,7 +191,6 @@ function fullResponse(narrow: RpcResponse<unknown>): Response {
  */
 // K appears once in the signature but ties the UNARY_ROUTES[K] row lookup to its own
 // schema/invoke pairing; a union parameter degrades the row to an uninvokable intersection.
-// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 async function handleUnary<K extends keyof RpcMethodMap>(
   api: ApiProxy, method: K, message: ClientRequest, signal: AbortSignal,
 ): Promise<Response> {

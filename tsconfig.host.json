@@ -83,6 +83,7 @@
     "apps/web/tests/workflow-run.e2e.ts",
     "apps/web/stress-tests/reasoning-chunks.stress.ts",
     "apps/cli/tests/**/*.ts",
+    "apps/desktop/tests/**/*.ts",
     "examples/*/src/**/*.ts",
     "examples/*/start.ts",
     "examples/*/tests/**/*.ts",
@@ -217,6 +218,10 @@
     { "path": "./packages/fs/fs-local" },
     { "path": "./packages/e2b/fs-e2b" },
     { "path": "./packages/fs/fs-observation-policy" },
+    { "path": "./packages/fs/fs-patch" },
+    { "path": "./packages/fs/fs-stage" },
+    { "path": "./packages/fs/fs-search" },
+    { "path": "./packages/fs/fs-files" },
     { "path": "./packages/fs/fs-sandbox" },
     { "path": "./packages/fs/tool-fs" },
     { "path": "./packages/fs/tool-fs-search" },
@@ -242,6 +247,7 @@
     { "path": "./packages/bundle/base" },
     { "path": "./packages/bundle/headless" },
     { "path": "./packages/bundle/web-app" },
+    { "path": "./packages/bundle/desktop" },
     { "path": "./packages/boot/app-boot" },
     { "path": "./packages/boot/cmdline" },
     { "path": "./packages/sdk/server" },
@@ -293,6 +299,9 @@
     { "path": "./packages/lsp/lsp" },
     { "path": "./packages/lsp/lsp-stdio" },
     { "path": "./packages/lsp/tool-lsp" },
-    { "path": "./apps/cli" }
+    { "path": "./packages/client/directory-picker-electron" },
+    { "path": "./packages/client/credentials-keychain" },
+    { "path": "./apps/cli" },
+    { "path": "./apps/desktop" }
   ]
 }

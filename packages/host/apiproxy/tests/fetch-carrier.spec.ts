@@ -159,6 +159,44 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async openPath(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { opened: true as const } } }
       },
+      async applyPatch(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w/a.txt' } } }
+      },
+      async search(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { items: [], truncated: false } } }
+      },
+      async readFile(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w/a.txt', content: '' } } }
+      },
+      async writeFile(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w/a.txt' } } }
+      },
+      async setStagedWrites(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { enabled: request.payload.enabled } } }
+      },
+      async listFiles(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { path: '/w', entries: [], truncated: false } } }
+      },
+    },
+    terminal: {
+      async open(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { sessionId: 'pty-1', type: 'shell', status: { kind: 'running' }, motd: '' } } }
+      },
+      async read(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false } } }
+      },
+      async send(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { sessionId: 'pty-1', viewport: '', waitReason: 'stdin_read', sessionStatus: { kind: 'running' } } } }
+      },
+      async signal(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { delivered: true as const, targetPgid: 1 } } }
+      },
+      async close(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { sessionId: 'pty-1', outcome: 'closed' as const } } }
+      },
+      async list(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { items: [] } } }
+      },
     },
     workspace: {
       async list(request) {

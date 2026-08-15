@@ -8,6 +8,7 @@
   "files": [
     "src/api-path.ts",
     "src/api-request-trust.ts",
+    "src/desktop-bridge.ts",
     "src/http-bridge.ts",
     "src/index.ts",
     "src/invariant.ts",
@@ -19,6 +20,9 @@
   "references": [
     {
       "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../../client/modules"
     },
     {
       "path": "../../host/apiproxy"

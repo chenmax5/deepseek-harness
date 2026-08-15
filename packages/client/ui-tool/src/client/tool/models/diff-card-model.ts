@@ -33,6 +33,12 @@ export interface DiffCardModel {
    * neighbouring field into it.
    */
   card: Pick<DiffBlockProps, 'diffs'>
+  /**
+   * The change is staged, not applied: the host file is untouched and the hunks
+   * await the operator's explicit Approve (`host.applyPatch(apply)`). The
+   * review face flips Accept to the forward apply path and Reject to a discard.
+   */
+  staged?: boolean
 }
 
 /**
@@ -90,8 +96,18 @@ export function diffCardModel(block: ToolCallBlock): DiffCardModel | null {
   }
   // Settled: the result view's applied hunks replace the call-time diff. A
   // window that dropped the call head leaves only the result, which still
-  // renders — the result view carries the whole change.
+  // renders — the result view carries the whole change. A staged change
+  // (held off disk awaiting approval) marks the view so the review face
+  // offers the forward apply path.
   const result = block.resultView?.card === 'diff' ? block.resultView : null
   const diffs = result === null ? null : narrowDiffs(result.diffs)
-  return diffs === null ? null : { card: { diffs } }
+  if (diffs === null) return null
+  const staged = result !== null
+    && typeof (result as { staged?: unknown }).staged === 'boolean'
+    ? (result as { staged: boolean }).staged
+    : undefined
+  return {
+    card: { diffs },
+    ...staged !== undefined ? { staged } : {},
+  }
 }

@@ -146,6 +146,32 @@ export class FakeApiClient implements IApiClient {
     listDirectory: payload => this.record('host.listDirectory', payload, this.onListDirectory(payload)),
     createDirectory: payload => this.record('host.createDirectory', payload, this.onCreateDirectory(payload)),
     openPath: payload => this.record('host.openPath', payload, this.onOpenPath(payload)),
+    applyPatch: payload => this.record('host.applyPatch', payload, Promise.resolve(ok({ path: '/f/patched' }))),
+    search: payload => this.record('host.search', payload, Promise.resolve(ok({ items: [], truncated: false }))),
+    readFile: payload => this.record('host.readFile', payload, Promise.resolve(ok({ path: '/f/a.txt', content: '' }))),
+    writeFile: payload => this.record('host.writeFile', payload, Promise.resolve(ok({ path: '/f/a.txt' }))),
+    setStagedWrites: payload => this.record('host.setStagedWrites', payload, Promise.resolve(ok({ enabled: true }))),
+    listFiles: payload => this.record('host.listFiles', payload, Promise.resolve(ok({ path: '/f', entries: [], truncated: false }))),
+  }
+
+  readonly terminal: IApiClient['terminal'] = {
+    open: payload => this.record('terminal.open', payload, Promise.resolve(ok({
+      sessionId: 'pty-1', type: 'shell', status: { kind: 'running' as const }, motd: '',
+    }))),
+    read: payload => this.record('terminal.read', payload, Promise.resolve(ok({
+      text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false,
+    }))),
+    send: payload => this.record('terminal.send', payload, Promise.resolve(ok({
+      sessionId: 'pty-1', viewport: '', waitReason: 'timeout' as const,
+      sessionStatus: { kind: 'running' as const },
+    }))),
+    signal: payload => this.record('terminal.signal', payload, Promise.resolve(ok({
+      delivered: true as const, targetPgid: 0,
+    }))),
+    close: payload => this.record('terminal.close', payload, Promise.resolve(ok({
+      sessionId: 'pty-1', outcome: 'closed' as const,
+    }))),
+    list: payload => this.record('terminal.list', payload, Promise.resolve(ok({ items: [] }))),
   }
 
   readonly workspace: IApiClient['workspace'] = {

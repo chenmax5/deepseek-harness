@@ -436,6 +436,13 @@ function ciWindowsCompleteGates(): Gate[] {
     pnpmScript('build', 'build'),
     pnpmScript('windows-site', 'docs:build', { label: 'production site' }),
     ...coverageGates(),
+    // The desktop shell smoke (Playwright Electron: real app + real desktop
+    // host in fixture mode) is the GUI lane; it needs the built repo and a
+    // real Windows desktop, so it belongs to the native Windows job.
+    pnpmScript('desktop-e2e', 'test:desktop:built', {
+      label: 'desktop e2e (Electron smoke)',
+      needs: ['build'],
+    }),
     ...observational,
   ]
 }

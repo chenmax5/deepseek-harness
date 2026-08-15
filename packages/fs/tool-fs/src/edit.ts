@@ -8,12 +8,14 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { DiffCallView, DiffResultView, ToolResult } from '@deepseek-ai/dsh-tools'
+import { applyLiteralEdit } from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
+import { computeHunkDiffs, diffsFromMeta, stagedFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { sessionResolveOptions } from './session-cwd.ts'
 import type { FsSandboxController } from './sandbox.ts'
+import { sessionStaged, stageHunk } from './staged.ts'
 
 /** Validated `edit` arguments after defaulting. */
 interface EditInput {
@@ -69,6 +71,20 @@ export function formatEditOutput(displayPath: string, replaceAll: boolean): stri
 }
 
 /**
+ * Format a STAGED edit success as a model-facing message. The change is held
+ * off disk awaiting the operator's Approve, so the sentence names that state
+ * instead of claiming the file was updated.
+ * @param displayPath - the backend-resolved path shown to the model.
+ * @param replaceAll - selects the all-occurrences wording over the single-replacement one.
+ * @returns the staged sentence the model sees as the tool result.
+ */
+export function formatStagedEditOutput(displayPath: string, replaceAll: boolean): string {
+  return replaceAll
+    ? `The file ${displayPath} has been staged for update (all occurrences). Awaiting operator approval.`
+    : `The file ${displayPath} has been staged for update. Awaiting operator approval.`
+}
+
+/**
  * Register the `edit` tool and its system-prompt guidance.
  * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
  * @param sandbox - the shared sandbox-escalation API (advertisement, mode stamping, denial mapping).
@@ -98,15 +114,19 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
           path: { type: 'string', required: true },
           before: { type: 'string', required: true },
           after: { type: 'string', required: true },
+          staged: { type: 'boolean' },
         },
       },
       render: (args, value) => [{
         type: 'text',
-        text: formatEditOutput(value.path, args.replace_all ?? false),
+        text: value.staged === true
+          ? formatStagedEditOutput(value.path, args.replace_all ?? false)
+          : formatEditOutput(value.path, args.replace_all ?? false),
       }],
       presentationMeta: (args, value) => ({
         diffs: computeHunkDiffs(args.file_path, value.before, value.after)
           .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
+        ...value.staged === true ? { staged: true as const } : {},
       }),
     },
     async execute(args: EditToolArgs, exec) {
@@ -115,6 +135,26 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
       // > backend default, plus the session cwd root) BEFORE anything executes.
       const sandboxPolicy = await sandbox.resolvePolicy('edit', args, exec)
       const target = await ctx.fs.resolve(input.filePath, sessionResolveOptions(exec, input.filePath, sandboxPolicy?.workspaceRoot))
+      // Staged mode holds the change OFF DISK: validate the edit applies
+      // (read the target, apply the literal replacement in memory) and record
+      // the hunk instead of mutating. The sandbox policy still resolves
+      // (normal validation); the approve path is operator-authorized.
+      if (sessionStaged(exec)) {
+        const before = await ctx.fs.readText(target, exec.signal)
+        const after = applyLiteralEdit(
+          before,
+          input.oldString,
+          input.newString,
+          input.replaceAll,
+          target.displayPath,
+        ).content
+        await stageHunk(ctx, exec, {
+          path: target.displayPath,
+          oldText: input.oldString,
+          newText: input.newString,
+        }, exec.signal)
+        return { path: target.displayPath, before, after, staged: true }
+      }
       // Single-slot decision: the policy plugin returns { version: vObserved } or
       // throws FS_NOT_OBSERVED; the bare default is undefined (unconditional edit).
       // No stat — the bare default never manufactures a version basis. The intent
@@ -157,12 +197,19 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
       }
     },
     // Applied metadata replaces the call-time snippet; errors or malformed replay metadata use
-    // the generic result rendering.
+    // the generic result rendering. A staged edit marks the view so the review
+    // face flips Accept to the forward apply path.
     presentResult(args, result: ToolResult): DiffResultView | undefined {
       if (result.isError) return undefined
       const diffs = diffsFromMeta(result.meta)
       if (diffs === undefined) return undefined
-      return { card: 'diff', title: `Edit ${args.file_path}`, diffs }
+      const staged = stagedFromMeta(result.meta)
+      return {
+        card: 'diff',
+        title: `Edit ${args.file_path}`,
+        diffs,
+        ...staged === true ? { staged: true as const } : {},
+      }
     },
   }))
 }

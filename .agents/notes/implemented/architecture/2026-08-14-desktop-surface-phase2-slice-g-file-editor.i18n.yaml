@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-14-desktop-surface-phase2-slice-g-file-editor.md
+2026-08-14-desktop-surface-phase2-slice-g-file-editor.md: ed55b0c8a80db6eaa9f82bd32c2d534b622e403d
+2026-08-14-desktop-surface-phase2-slice-g-file-editor.zh.md: 0b86753edae829126ce8106a3b396fd406f09cf7

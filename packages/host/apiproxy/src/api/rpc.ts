@@ -98,6 +98,26 @@ export interface RpcErrorDetailsMap {
   'subagent-not-resumable': { childSessionId: SessionId }
   'subagent-unauthorized': { childSessionId: SessionId }
   'subagent-delivery-unavailable': { childSessionId: SessionId }
+  /** The composed profile mounts no fsPatch service, so host.applyPatch cannot be served. */
+  'patch-unavailable': { path: string }
+  /** The composed profile mounts no fsStage service, so host.setStagedWrites cannot be served. */
+  'staged-unavailable': { sessionId: SessionId }
+  /**
+   * host.applyPatch found the file drifted from the hunk baseline (or the
+   * hunk is not revertible) and refused to overwrite; the message names the
+   * conflict.
+   */
+  'patch-conflict': { path: string }
+  /** The composed profile mounts no terminal service, so terminal.* cannot be served. */
+  'terminal-unavailable': {}
+  /** The composed profile mounts no fsSearch service, so host.search cannot be served. */
+  'search-unavailable': { root: string }
+  /** host.search could not read the requested workspace root (or the walk failed). */
+  'search-failed': { root: string }
+  /** The composed profile mounts no fsFiles service, so host.readFile/writeFile/listFiles cannot be served. */
+  'file-unavailable': { path: string }
+  /** host.readFile/listFiles could not resolve the requested target. */
+  'file-not-found': { path: string }
   'internal': {}
 }
 

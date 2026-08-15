@@ -17,6 +17,7 @@ import type {
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ClientSessionContext, InputTriggerServiceContract, InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { SubagentCatalogAction, type SubagentCatalogInjected } from './SubagentCatalogAction.tsx'
+import { SubagentTree, type SubagentTreeInjected } from './SubagentTree.tsx'
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
@@ -36,6 +37,8 @@ export type {
 export type {
   SubagentReadOnlyComposerProps, SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
+export type { SubagentTreeInjected, SubagentTreeProps } from './SubagentTree.tsx'
+export type { SubagentTreeNode } from './subagent-tree.ts'
 
 /** Required services for references, conversation slots, and session navigation. */
 export const inject = ['inputTriggers', 'sessions', 'slots', 'locale']
@@ -58,6 +61,7 @@ function selectReadOnlySubagent(owner: ComposerChainProps): SubagentReadOnlyMatc
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-subagent: dictionaries')
+  const t = ctx.locale.bind(NS)
   const sessions = ctx.sessions
   // Child labels live on the session list (parentId lineage + displayTitle),
   // not the conversation snapshot — the list store is the zero-RPC candidate feed.
@@ -125,5 +129,28 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       select: selectReadOnlySubagent,
     }, SubagentReadOnlyComposer),
+  )
+  // P2-E: the conversation subagent view tab — the session's subagent forest
+  // as a persistent tree (parallel work, status, result jump) alongside the
+  // trajectory/terminal tabs. The catalog data rides the session store, so the
+  // tab itself declares no service.
+  const subagentTreeActions = (): SubagentTreeInjected => ({
+    openChild(address) {
+      sessions.openSubagent(address)
+    },
+    refresh(parentSessionId) {
+      void sessions.refreshSubagents(parentSessionId)
+    },
+  })
+  ctx.slots.inject(
+    'conversation.view',
+    () => ctx.slots.register({
+      name: 'conversation.view',
+      id: 'subagent-tree',
+      order: 15,
+      locale: NS,
+      label: () => t('view.subagents'),
+      inject: subagentTreeActions,
+    }, SubagentTree),
   )
 }

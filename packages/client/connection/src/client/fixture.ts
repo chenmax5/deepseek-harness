@@ -595,6 +595,11 @@ function buildAlphaLog(): SessionEvent[] {
   const callIndex = events.length - 4
   const callTime = events[callIndex]?.time as number
   events.splice(callIndex + 1, 0, { type: 'todo/write', time: callTime + 400, data: { todos: fixtureTodos } })
+  // Turn 75: a STAGED write (the session's tools.staged-writes flag is on).
+  // The write tool held the change off disk and returned the patch; the result
+  // view carries staged:true (a pure function of the args file_path marker),
+  // so the review face offers Accept (forward apply) and Reject (discard).
+  toolTurn(75, 'write', '{"file_path":"notes/staged-demo.txt","content":"staged content\\n"}', 'Staged write — awaiting operator approval')
   events.forEach((e, i) => { e.seq = i })
   return events as unknown as SessionEvent[]
 }
@@ -712,6 +717,12 @@ function presentResult(name: string, argsRaw: string, resultText: string): ToolR
       // which this client-side fixture cannot import.
       return { card: 'terminal', output: resultText, ...(TERMINAL_EXIT_STATUS[resultText] ?? { exitCode: 0 }) }
     case 'diff':
+      // A STAGED write (the alpha history's staged-mode sample) marks its view
+      // so the review face offers the forward apply path; the marker is a pure
+      // function of the args file_path, like the multi-hunk turn 64 sample.
+      if (name === 'write' && argsRaw.includes('staged-demo.txt')) {
+        return { card: 'diff', diffs: call.diffs, staged: true }
+      }
       return { card: 'diff', diffs: call.diffs }
     case 'generic':
       return { card: 'generic', content: text(resultText) }
@@ -1563,6 +1574,63 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
   // Registry-global archive set mirroring the host: archived sessions keep
   // their workspace accounting slot and only grouping surfaces hide them.
   const archivedSessionIds: SessionId[] = []
+  // host.applyPatch applications recorded by the keyless lane (the review
+  // flow's host hop); the fixture has no backing file store.
+  const patchApplications: Array<{
+    sessionId: SessionId
+    hunk: { path: string; oldText: string | null; newText: string }
+    direction: 'apply' | 'revert'
+  }> = []
+  // host.setStagedWrites switches recorded by the keyless lane (the session
+  // chrome's staged-mode toggle).
+  const stagedWritesSwitches: Array<{ sessionId: SessionId; enabled: boolean }> = []
+  // Fixture UI terminals (the keyless lane's PTY stand-in): one record per
+  // open with an append-only output buffer the read/send handlers serve.
+  const uiTerminals: Array<{
+    sessionId: string
+    name?: string
+    type: string
+    status: { kind: 'running' }
+    output: string
+  }> = []
+  let nextTerminal = 0
+  // host.search requests recorded by the keyless lane (the codebase @
+  // reference's host hop); the fixture serves a canned workspace file list.
+  const searchCalls: Array<{ root: string; query: string }> = []
+  const fixtureCodebase = [
+    { path: '/tmp/fixture/src/main.ts', name: 'main.ts', type: 'file' as const, relative: 'src/main.ts' },
+    { path: '/tmp/fixture/src/util/parse.ts', name: 'parse.ts', type: 'file' as const, relative: 'src/util/parse.ts' },
+    { path: '/tmp/fixture/src', name: 'src', type: 'directory' as const, relative: 'src' },
+    { path: '/tmp/fixture/README.md', name: 'README.md', type: 'file' as const, relative: 'README.md' },
+    { path: '/tmp/fixture/package.json', name: 'package.json', type: 'file' as const, relative: 'package.json' },
+  ]
+  // Built-in editor file-content stand-in: a canned in-memory workspace tree
+  // (direct children per directory + full file contents), so the editor tab
+  // has real material to browse, edit, and save.
+  const fixtureEditorChildren = new Map<string, Array<{ name: string; type: 'file' | 'directory' }>>([
+    ['/tmp/fixture', [
+      { name: 'src', type: 'directory' },
+      { name: 'README.md', type: 'file' },
+      { name: 'package.json', type: 'file' },
+    ]],
+    ['/tmp/fixture/src', [
+      { name: 'main.ts', type: 'file' },
+      { name: 'util', type: 'directory' },
+    ]],
+    ['/tmp/fixture/src/util', [{ name: 'parse.ts', type: 'file' }]],
+  ])
+  const fixtureEditorFiles = new Map<string, string>([
+    ['/tmp/fixture/src/main.ts', 'export function main(): void {\n  console.log("fixture main");\n}\n'],
+    ['/tmp/fixture/src/util/parse.ts', 'export function parse(text: string): string {\n  return text.trim();\n}\n'],
+    ['/tmp/fixture/README.md', '# fixture workspace\n'],
+    ['/tmp/fixture/package.json', '{\n  "name": "fixture-workspace"\n}\n'],
+  ])
+  const editorWrites: Array<{ path: string; content: string }> = []
+  /** Resolve an editor file payload against the optional cwd (absolute paths pass through). */
+  const resolveEditorPath = (payload: { path: string; cwd?: string }): string => {
+    if (payload.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(payload.path)) return payload.path
+    return `${payload.cwd ?? '/tmp/fixture'}/${payload.path}`
+  }
 
   // In-memory browse tree behind the fixture's `browse` picker capability —
   // deterministic content mirroring the design mock so assembled Web tests
@@ -2508,7 +2576,25 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
       },
     },
     subagents: {
-      list: request => ok(request, { entries: [], parentAvailable: true }),
+      // Canned parallel-work catalog for the resident session: one running
+      // continuable branch (has a child) and one finished one-shot task, so
+      // the subagent tree tab has tree material and the one-shot row proves
+      // the result-jump navigation (its read-only composer takeover).
+      list: request => request.payload.parentSessionId === sid('fx-alpha')
+        ? ok(request, {
+          entries: [
+            {
+              kind: 'child', id: sid('fx-alpha-w1'), activity: 'running',
+              hasChildren: true, mode: 'continuable', label: '并行 worker A',
+            },
+            {
+              kind: 'child', id: sid('fx-beta'), activity: 'inactive',
+              hasChildren: false, mode: 'one-shot', label: '并行任务 B',
+            },
+          ],
+          parentAvailable: true,
+        })
+        : ok(request, { entries: [], parentAvailable: true }),
       history: (request) => {
         const log = logs.get(request.payload.childSessionId) ?? []
         return Promise.resolve(ok(
@@ -2562,6 +2648,135 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         return ok(request, { path: target })
       },
       openPath: request => ok(request, { opened: true as const }),
+      // The keyless lane records patch applications so tests can assert the
+      // review flow reached the host; the file itself is fixture data with no
+      // backing store, so the outcome mirrors the hunk's path.
+      applyPatch: (request) => {
+        patchApplications.push({
+          sessionId: request.payload.sessionId,
+          hunk: request.payload.hunk,
+          direction: request.payload.direction,
+        })
+        return ok(request, { path: request.payload.hunk.path })
+      },
+      // The staged-write toggle records the switch so the keyless lane can
+      // assert the session chrome reached the host.
+      setStagedWrites: (request) => {
+        stagedWritesSwitches.push({ sessionId: request.payload.sessionId, enabled: request.payload.enabled })
+        return ok(request, { enabled: request.payload.enabled })
+      },
+      // The codebase @ reference's host hop: a canned workspace file list
+      // filtered by name/relative path, recorded for E2E assertions.
+      search: (request) => {
+        searchCalls.push({ root: request.payload.root, query: request.payload.query })
+        const query = request.payload.query.toLowerCase()
+        const limit = request.payload.limit ?? 25
+        const items = fixtureCodebase.filter(
+          file => file.name.toLowerCase().includes(query) || file.relative.toLowerCase().includes(query),
+        )
+        return ok(request, { items: items.slice(0, limit), truncated: items.length > limit })
+      },
+      // Built-in editor file-content stand-in: resolve the payload path
+      // against the optional cwd, then serve the canned tree / file map.
+      // Writes mutate the map and are recorded for E2E assertions.
+      readFile: (request) => {
+        const target = resolveEditorPath(request.payload)
+        const content = fixtureEditorFiles.get(target)
+        if (content === undefined) {
+          return err(request, {
+            code: 'file-not-found', message: `no fixture file ${target}`, details: { path: request.payload.path },
+          })
+        }
+        return ok(request, { path: target, content })
+      },
+      writeFile: (request) => {
+        const target = resolveEditorPath(request.payload)
+        fixtureEditorFiles.set(target, request.payload.content)
+        editorWrites.push({ path: target, content: request.payload.content })
+        return ok(request, { path: target })
+      },
+      listFiles: (request) => {
+        const target = resolveEditorPath(request.payload)
+        const children = fixtureEditorChildren.get(target)
+        if (children === undefined) {
+          return err(request, {
+            code: 'file-not-found', message: `no fixture directory ${target}`, details: { path: request.payload.path },
+          })
+        }
+        return ok(request, {
+          path: target,
+          entries: children.map(child => ({
+            name: child.name,
+            path: `${target}/${child.name}`,
+            type: child.type,
+            hidden: child.name.startsWith('.'),
+          })),
+          truncated: false,
+        })
+      },
+    },
+    terminal: {
+      // The keyless lane has no PTY: one canned terminal per open, whose
+      // scrollback grows with each send so the panel's poll/read loop has
+      // live-ish material to render.
+      open: (request) => {
+        const id = `pty-ui-${++nextTerminal}`
+        const terminal = {
+          sessionId: id,
+          type: request.payload.type,
+          status: { kind: 'running' as const },
+          ...request.payload.name !== undefined ? { name: request.payload.name } : {},
+        }
+        uiTerminals.push({ ...terminal, output: 'fixture shell ready\n' })
+        return ok(request, { ...terminal, motd: 'fixture shell ready\n' })
+      },
+      read: (request) => {
+        const record = uiTerminals.find(t => t.sessionId === request.payload.terminalId)
+        if (record === undefined) {
+          return err(request, {
+            code: 'internal',
+            message: `no fixture terminal ${request.payload.terminalId}`,
+            details: {},
+          })
+        }
+        const lines = record.output.split('\n').filter(line => line !== '')
+        return ok(request, {
+          text: record.output,
+          totalLines: lines.length,
+          lineBegin: 0,
+          lineEnd: lines.length,
+          truncated: false,
+        })
+      },
+      send: (request) => {
+        const record = uiTerminals.find(t => t.sessionId === request.payload.terminalId)
+        if (record === undefined) {
+          return err(request, {
+            code: 'internal',
+            message: `no fixture terminal ${request.payload.terminalId}`,
+            details: {},
+          })
+        }
+        const echoed = request.payload.submit === false
+          ? request.payload.text
+          : `${request.payload.text}\n$ echo: ${request.payload.text}\nfixture$ `
+        record.output += echoed
+        return ok(request, {
+          sessionId: request.payload.terminalId,
+          viewport: echoed,
+          waitReason: 'stdin_read' as const,
+          sessionStatus: { kind: 'running' as const },
+        })
+      },
+      signal: request => ok(request, { delivered: true as const, targetPgid: 1 }),
+      close: (request) => {
+        const index = uiTerminals.findIndex(t => t.sessionId === request.payload.terminalId)
+        if (index >= 0) uiTerminals.splice(index, 1)
+        return ok(request, { sessionId: request.payload.terminalId, outcome: 'closed' as const })
+      },
+      list: request => ok(request, {
+        items: uiTerminals.map(({ output: _output, ...row }) => row),
+      }),
     },
     workspace: {
       list: request => ok(request, {
@@ -3098,6 +3313,18 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'host.listDirectory': return this.api.host.listDirectory(request, new AbortController().signal)
       case 'host.createDirectory': return this.api.host.createDirectory(request)
       case 'host.openPath': return this.api.host.openPath(request, new AbortController().signal)
+      case 'host.applyPatch': return this.api.host.applyPatch(request, signal)
+      case 'host.search': return this.api.host.search(request, signal)
+      case 'host.readFile': return this.api.host.readFile(request, signal)
+      case 'host.writeFile': return this.api.host.writeFile(request, signal)
+      case 'host.listFiles': return this.api.host.listFiles(request, signal)
+      case 'host.setStagedWrites': return this.api.host.setStagedWrites(request)
+      case 'terminal.open': return this.api.terminal.open(request, new AbortController().signal)
+      case 'terminal.read': return this.api.terminal.read(request, signal)
+      case 'terminal.send': return this.api.terminal.send(request, signal)
+      case 'terminal.signal': return this.api.terminal.signal(request, signal)
+      case 'terminal.close': return this.api.terminal.close(request, signal)
+      case 'terminal.list': return this.api.terminal.list(request, signal)
       case 'workspace.list': return this.api.workspace.list(request)
       case 'workspace.create': return this.api.workspace.create(request)
       case 'workspace.rename': return this.api.workspace.rename(request)

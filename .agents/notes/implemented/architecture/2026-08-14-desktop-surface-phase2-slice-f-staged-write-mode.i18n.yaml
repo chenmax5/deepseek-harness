@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-14-desktop-surface-phase2-slice-f-staged-write-mode.md
+2026-08-14-desktop-surface-phase2-slice-f-staged-write-mode.md: 38f25a9f84d2c802b595325fc82eb910e49dbeb6
+2026-08-14-desktop-surface-phase2-slice-f-staged-write-mode.zh.md: c5e892e6b0a20972295ba3171768c863587f9dc9

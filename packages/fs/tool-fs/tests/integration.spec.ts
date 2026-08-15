@@ -16,6 +16,7 @@ import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tool
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import FsStage from '@deepseek-ai/dsh-fs-stage'
 
 const testToolSignal = new AbortController().signal
 
@@ -511,5 +512,76 @@ describe('signal, concurrency, and the fs/observed contract', () => {
     const result = await callOwned('write', { file_path: 'w.txt', content: 'durable' })
     expect(result.isError).toBe(true)
     expect(await readFile(join(dir, 'w.txt'), 'utf8')).toBe('durable')
+  })
+})
+
+// --------------------------------------------------------------------------
+// STAGED deployment: the session's tools.staged-writes flag is on and the
+// fs-stage store is mounted. Writes/edits hold the change OFF DISK.
+// --------------------------------------------------------------------------
+describe('staged write mode (tools.staged-writes on)', () => {
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'dsh-tool-fs-staged-'))
+    ctx = new Context()
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(LocalFileSystem, { cwd: dir })
+    await ctx.plugin(FsPolicy)
+    await ctx.plugin(FsStage, {})
+    fiber = await ctx.plugin(ToolFs)
+  })
+
+  let stagedSession: { id: string; events: { type: string; data: { enabled: boolean } }[]; header: {} }
+
+  beforeEach(() => {
+    // A minimal session object carrying the fold's event log (the fs-stage
+    // service appends through setStagedWrites; the tool folds the events).
+    stagedSession = {
+      id: 'staged-session',
+      header: {},
+      events: [{ type: 'tools/staged-writes', data: { enabled: true } }],
+    }
+  })
+
+  function stagedCall(name: string, args: unknown) {
+    return ctx.tools.execute({
+      signal: testToolSignal,
+      callId: CallId(`staged-${++callCounter}`),
+      name,
+      arguments: args,
+      agent: { session: stagedSession } as never,
+    })
+  }
+
+  it('stages a write: returns the patch without mutating the file', async () => {
+    const result = await stagedCall('write', { file_path: 'new.txt', content: 'hello staged\n' })
+    expect(result.isError).toBe(false)
+    expect(result.value).toMatchObject({ path: expect.stringContaining('new.txt'), operation: 'create', before: null, after: 'hello staged\n', staged: true })
+    // The file must NOT exist on disk.
+    await expect(readFile(join(dir, 'new.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('stages an overwrite: computes before from the current content without writing', async () => {
+    await writeFile(join(dir, 'a.txt'), 'original')
+    const result = await stagedCall('write', { file_path: 'a.txt', content: 'replaced' })
+    expect(result.isError).toBe(false)
+    expect(result.value).toMatchObject({ operation: 'update', before: 'original', after: 'replaced', staged: true })
+    // The on-disk content is untouched.
+    expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('original')
+  })
+
+  it('stages an edit: applies the literal replacement in memory without writing', async () => {
+    await writeFile(join(dir, 'a.txt'), 'one\ntwo\n')
+    const result = await stagedCall('edit', { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' })
+    expect(result.isError).toBe(false)
+    expect(result.value).toMatchObject({ before: 'one\ntwo\n', after: 'one\nTWO\n', staged: true })
+    expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('one\ntwo\n')
+  })
+
+  it('the staged result text names the awaiting-approval state', async () => {
+    const result = await stagedCall('write', { file_path: 'new.txt', content: 'x' })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('Staged create')
+    expect(text(result)).toContain('awaiting operator approval')
   })
 })

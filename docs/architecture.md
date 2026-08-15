@@ -36,6 +36,10 @@ Any row it prints can be replaced by a patch of your own.
 
 Composition mechanics are in [app-boot](../packages/boot/app-boot/README.md#profiles); config fields are in the generated [config catalog](config-catalog.md).
 
+## Desktop surface
+
+`desktop` is a third shipped profile ([`@deepseek-ai/dsh-desktop-app`](../packages/bundle/desktop/README.md)): the same web GUI in a native Electron window, with no HTTP server and no listening port. The Electron main process owns the window, the `dsh-app://` page protocol, the IPC gateway, and the native shell (tray, menu, notifications, deep links, keychain); it spawns the harness as an independent child process (`dsh --profile desktop`) over the desktop transport in [`dsh-client-connection`](../packages/client/connection/README.md) ([shell note](../.agents/notes/implemented/architecture/2026-08-13-desktop-surface-m0-electron-shell.md), [native-shell note](../.agents/notes/implemented/architecture/2026-08-14-desktop-surface-phase1-native-shell.md)). Packaging and updates are documented in the [M3 note](deepseek-harness-desktop-m3.md).
+
 ## Core packages
 
 Here are some core packages that contribute to the Cordis tree.

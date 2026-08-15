@@ -224,6 +224,31 @@
     - id: tool-fs
       name: '@deepseek-ai/dsh-tool-fs'
 
+    - id: fs-patch
+      name: '@deepseek-ai/dsh-fs-patch'
+
+    # Staged write mode: records write/edit hunks off disk per session when the
+    # session's tools.staged-writes flag is on. Inert unless a session opts in.
+    - id: fs-stage
+      name: '@deepseek-ai/dsh-fs-stage'
+
+    - id: fs-search
+      name: '@deepseek-ai/dsh-fs-search'
+
+    - id: fs-files
+      name: '@deepseek-ai/dsh-fs-files'
+
+    # The persistent-PTY registry and its shell backend serve the UI terminal
+    # panel (terminal.* api domain). The model-facing terminal tools are NOT
+    # mounted by default, so panel sessions stay UI-owned; the service itself
+    # is inert until a terminal is opened. The row ids avoid the agent-preset
+    # composition's `terminal`/`terminal-bash` ids (one id belongs to one plane).
+    - id: terminal-sessions
+      name: '@deepseek-ai/dsh-terminal'
+
+    - id: terminal-shell
+      name: '@deepseek-ai/dsh-terminal-bash'
+
     - id: tool-fs-search
       name: '@deepseek-ai/dsh-tool-fs-search'
       config:
